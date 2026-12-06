@@ -2,6 +2,13 @@
 
 MoonGlass v1.3.0 新增本地 MCP 状态与问答网关，并修复 Review → Update 闭环在实际项目中的漏触发与假收敛问题。
 
+## 下载与安装
+
+- **安装包（推荐）**：`MoonGlass-1.3.0-Windows-x64-Setup-v1.3.0-20261206.exe`，双击安装，可自定义安装目录，含卸载程序。
+- **绿色版**：`MoonGlass-1.3.0-Windows-x64-Green-v1.3.0-20261129.zip`，完整解压后运行 `MoonGlass.exe`，数据保存在程序旁的 `userdata` 目录，适合免安装与移动使用。
+
+两者功能一致；文件完整性可通过仓库根目录 [SHA256SUMS.txt](./SHA256SUMS.txt) 校验。
+
 ## 相比 v1.2.4 的更新概览
 
 - **新增：本地 MCP 状态与问答网关**。外部工具（如 Claude Code、Codex 等支持 MCP 的 Agent）可通过 `MoonGlass.exe --mcp-stdio` 只读查询项目状态、流程看板、待人处理事项与增量事件，并进行多轮只读问答。
