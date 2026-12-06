@@ -8,7 +8,10 @@ export const settings = {
   },
   appearance: {
     title: '外观',
-    description: '选择浅色、深色或跟随系统，并设置界面强调色。设置会自动保存。'
+    description: '选择浅色、深色或跟随系统，并设置界面强调色。设置会自动保存。',
+    gpuCompat: '禁用硬件加速（GPU 兼容模式）',
+    gpuCompatHint: '远程桌面（如 ToDesk）或显卡驱动导致界面闪烁时启用；切换后重启应用生效',
+    gpuCompatPendingRestart: '当前实例未加载此功能（主进程未重启），勾选暂不保存，请重启应用后再设置'
   },
   llm: {
     title: '模型服务',

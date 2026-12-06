@@ -8,10 +8,31 @@ export const THEMES = [
 export type ThemeId = typeof THEMES[number]['id']
 export type ColorMode = 'light' | 'dark' | 'system'
 
+/** 界面风格（第三维主题）：在强调色/明暗模式之上叠加整体氛围（背景与配色），默认 standard 不改变既有外观 */
+export const STYLES = [
+  { id: 'standard', nameKey: 'theme.styleStandard' },
+  { id: 'anime', nameKey: 'theme.styleAnime' },
+  { id: 'cultivation', nameKey: 'theme.styleCultivation' },
+  { id: 'comic', nameKey: 'theme.styleComic' }
+] as const
+export type StyleId = typeof STYLES[number]['id']
+
 const STORAGE_KEY = 'moonglass-theme'
 const COLOR_MODE_STORAGE_KEY = 'moonglass-color-mode'
+const STYLE_STORAGE_KEY = 'moonglass-style'
 const SYSTEM_DARK_QUERY = '(prefers-color-scheme: dark)'
 let removeSystemListener: (() => void) | undefined
+
+export function getStyle(): StyleId {
+  const stored = localStorage.getItem(STYLE_STORAGE_KEY)
+  return STYLES.some((style) => style.id === stored) ? stored as StyleId : 'standard'
+}
+
+export function applyStyle(style: StyleId): void {
+  document.documentElement.dataset.style = style
+  localStorage.setItem(STYLE_STORAGE_KEY, style)
+  window.dispatchEvent(new CustomEvent('moonglass-style-change', { detail: style }))
+}
 
 export function getTheme(): ThemeId {
   const stored = localStorage.getItem(STORAGE_KEY)
@@ -49,6 +70,7 @@ export function applyColorMode(mode: ColorMode): void {
 
 export function initializeTheme(): void {
   document.documentElement.dataset.theme = getTheme()
+  document.documentElement.dataset.style = getStyle()
   const mode = getColorMode()
   updateResolvedColorMode(mode)
   removeSystemListener?.()

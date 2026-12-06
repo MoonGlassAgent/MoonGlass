@@ -8,7 +8,10 @@ export const settings: SettingsMessages = {
   },
   appearance: {
     title: 'Appearance',
-    description: 'Choose light, dark, or system mode, and set the UI accent color. Settings are saved automatically.'
+    description: 'Choose light, dark, or system mode, and set the UI accent color. Settings are saved automatically.',
+    gpuCompat: 'Disable hardware acceleration (GPU compatibility mode)',
+    gpuCompatHint: 'Enable if the UI flickers with remote-desktop tools (e.g. ToDesk) or GPU drivers; takes effect after restart',
+    gpuCompatPendingRestart: 'This feature is not loaded in the current process (main process not restarted); the checkbox will not persist. Restart the app first.'
   },
   llm: {
     title: 'Model Service',

@@ -9,7 +9,12 @@ export const theme = {
   glacier: '冰川蓝',
   jade: '翡翠绿',
   graphite: '石墨灰',
-  coral: '珊瑚红'
+  coral: '珊瑚红',
+  styleLabel: '界面风格',
+  styleStandard: '标准',
+  styleAnime: '二次元 · 樱云',
+  styleCultivation: '修仙 · 青山云笺',
+  styleComic: '漫画程序员 · 波点格'
 }
 
 export type ThemeMessages = typeof theme

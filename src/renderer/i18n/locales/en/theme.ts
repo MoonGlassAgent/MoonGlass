@@ -9,5 +9,10 @@ export const theme: ThemeMessages = {
   glacier: 'Glacier Blue',
   jade: 'Jade Green',
   graphite: 'Graphite Gray',
-  coral: 'Coral Red'
+  coral: 'Coral Red',
+  styleLabel: 'Interface style',
+  styleStandard: 'Standard',
+  styleAnime: 'Anime · Sakura Cloud',
+  styleCultivation: 'Cultivation · Ink Mountains',
+  styleComic: 'Comic Coder · Halftone'
 }

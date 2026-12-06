@@ -1136,3 +1136,107 @@ select {
 :root[data-color-mode='dark'] .project-source code.language-log .token.keyword { color: #34d399 !important; }
 :root[data-color-mode='dark'] .project-source code.language-log .token.debug,
 :root[data-color-mode='dark'] .project-source code.language-log .token.number { color: #9ca3af !important; }
+
+/* ============================================================
+   界面风格（data-style 第三维主题）：二次元 / 修仙 / 漫画程序员
+   与强调色（data-theme）和明暗模式（data-color-mode）正交叠加；
+   standard 不写任何规则，保持既有外观。
+   ============================================================ */
+
+/* ---- 二次元 · 樱云（粉紫渐变 + 星光） ---- */
+:root[data-style='anime'] {
+  --accent: #d4529e;
+  --accent-hover: #b83a86;
+  --accent-soft: #fdf0f7;
+  --accent-border: #f3c6e0;
+  --focus-ring: rgb(212 82 158 / 22%);
+  --app-bg: #fdf3f6;
+}
+:root[data-style='anime'] .app-shell,
+:root[data-style='anime'] .workspace-shell,
+:root[data-style='anime'] .material-page {
+  background-image:
+    radial-gradient(ellipse at 8% 0%, #ffe0ec 0%, transparent 55%),
+    radial-gradient(ellipse at 92% 8%, #e3e9ff 0%, transparent 52%),
+    radial-gradient(circle at 82% 88%, #fff7d6 0%, transparent 45%);
+}
+:root[data-style='anime'][data-color-mode='dark'] {
+  --accent: #f0a6d0;
+  --accent-hover: #e88cc0;
+  --accent-soft: #3b2333;
+  --accent-border: #6b3a55;
+  --app-bg: #171423;
+}
+:root[data-style='anime'][data-color-mode='dark'] .app-shell,
+:root[data-style='anime'][data-color-mode='dark'] .workspace-shell,
+:root[data-style='anime'][data-color-mode='dark'] .material-page {
+  background-image:
+    radial-gradient(ellipse at 10% 0%, #33203d 0%, transparent 60%),
+    radial-gradient(ellipse at 88% 12%, #1c2547 0%, transparent 55%),
+    radial-gradient(circle at 20% 30%, #ffffff0d 1px, transparent 1.5px),
+    radial-gradient(circle at 70% 60%, #ffffff12 1px, transparent 1.5px),
+    radial-gradient(circle at 45% 85%, #ffffff0a 1px, transparent 1.5px);
+  background-size: auto, auto, 220px 220px, 300px 300px, 260px 260px;
+}
+
+/* ---- 修仙 · 青山云笺（宣纸米白 + 墨山 + 竹青） ---- */
+:root[data-style='cultivation'] {
+  --accent: #3f6f5f;
+  --accent-hover: #2f5649;
+  --accent-soft: #f0f4ec;
+  --accent-border: #c6d4bf;
+  --focus-ring: rgb(63 111 95 / 22%);
+  --app-bg: #f3efe4;
+}
+:root[data-style='cultivation'] .app-shell,
+:root[data-style='cultivation'] .workspace-shell,
+:root[data-style='cultivation'] .material-page {
+  background-image:
+    linear-gradient(to top, #d9dfcd55 0%, transparent 32%),
+    radial-gradient(ellipse at 100% 100%, #b9c8ae55 0%, transparent 55%),
+    radial-gradient(ellipse at 0% 100%, #cbd5be66 0%, transparent 50%);
+}
+:root[data-style='cultivation'][data-color-mode='dark'] {
+  --accent: #8fb49f;
+  --accent-hover: #a4c8b3;
+  --accent-soft: #1c2b22;
+  --accent-border: #3f5a49;
+  --app-bg: #10150f;
+}
+:root[data-style='cultivation'][data-color-mode='dark'] .app-shell,
+:root[data-style='cultivation'][data-color-mode='dark'] .workspace-shell,
+:root[data-style='cultivation'][data-color-mode='dark'] .material-page {
+  background-image:
+    linear-gradient(to top, #1c2b2288 0%, transparent 40%),
+    radial-gradient(ellipse at 100% 100%, #22331f66 0%, transparent 55%),
+    radial-gradient(ellipse at 0% 100%, #1a2b1f66 0%, transparent 50%);
+}
+
+/* ---- 漫画程序员 · 波点格（波点底纹 + 墨黑 + 明黄） ---- */
+:root[data-style='comic'] {
+  --accent: #1f2937;
+  --accent-hover: #111827;
+  --accent-soft: #fff6d9;
+  --accent-border: #f2c94c;
+  --focus-ring: rgb(31 41 55 / 22%);
+  --app-bg: #fdfdf8;
+}
+:root[data-style='comic'] .app-shell,
+:root[data-style='comic'] .workspace-shell,
+:root[data-style='comic'] .material-page {
+  background-image: radial-gradient(#1f29370d 1px, transparent 1.5px);
+  background-size: 16px 16px;
+}
+:root[data-style='comic'][data-color-mode='dark'] {
+  --accent: #f2c94c;
+  --accent-hover: #f5d76e;
+  --accent-soft: #3a3320;
+  --accent-border: #6b5a24;
+  --app-bg: #14161c;
+}
+:root[data-style='comic'][data-color-mode='dark'] .app-shell,
+:root[data-style='comic'][data-color-mode='dark'] .workspace-shell,
+:root[data-style='comic'][data-color-mode='dark'] .material-page {
+  background-image: radial-gradient(#ffffff0a 1px, transparent 1.5px);
+  background-size: 16px 16px;
+}

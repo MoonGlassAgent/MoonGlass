@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Laptop, Moon, Sun } from 'lucide-react'
-import { applyColorMode, applyTheme, getColorMode, getTheme, THEMES, type ColorMode, type ThemeId } from '../theme'
+import { applyColorMode, applyStyle, applyTheme, getColorMode, getStyle, getTheme, STYLES, THEMES, type ColorMode, type StyleId, type ThemeId } from '../theme'
 import { useTranslation, type MessageKey } from '../i18n'
 
 interface ThemePickerProps {
@@ -14,9 +14,18 @@ const THEME_NAME_KEYS: Record<ThemeId, MessageKey> = {
   coral: 'theme.coral'
 }
 
+/** 风格预览色（渐变圆片，非文字含义） */
+const STYLE_SWATCHES: Record<StyleId, string> = {
+  standard: 'linear-gradient(135deg, #e5e7eb 50%, #9ca3af 50%)',
+  anime: 'linear-gradient(135deg, #ffd6e7 0%, #e3e9ff 60%, #d4529e 100%)',
+  cultivation: 'linear-gradient(135deg, #f3efe4 0%, #c6d4bf 55%, #3f6f5f 100%)',
+  comic: 'radial-gradient(circle at 30% 30%, #f2c94c 30%, #1f2937 100%)'
+}
+
 export function ThemePicker({ compact = false }: ThemePickerProps): React.JSX.Element {
   const [selected, setSelected] = useState<ThemeId>(getTheme)
   const [colorMode, setColorMode] = useState<ColorMode>(getColorMode)
+  const [style, setStyle] = useState<StyleId>(getStyle)
   const { t } = useTranslation()
 
   useEffect(() => {
@@ -24,9 +33,12 @@ export function ThemePicker({ compact = false }: ThemePickerProps): React.JSX.El
     window.addEventListener('moonglass-theme-change', sync)
     const syncMode = (event: Event): void => setColorMode((event as CustomEvent<ColorMode>).detail)
     window.addEventListener('moonglass-color-mode-change', syncMode)
+    const syncStyle = (event: Event): void => setStyle((event as CustomEvent<StyleId>).detail)
+    window.addEventListener('moonglass-style-change', syncStyle)
     return () => {
       window.removeEventListener('moonglass-theme-change', sync)
       window.removeEventListener('moonglass-color-mode-change', syncMode)
+      window.removeEventListener('moonglass-style-change', syncStyle)
     }
   }, [])
 
@@ -70,6 +82,23 @@ export function ThemePicker({ compact = false }: ThemePickerProps): React.JSX.El
           >
             <span className="theme-swatch" style={{ backgroundColor: theme.color }} />
             {!compact && <span>{t(THEME_NAME_KEYS[theme.id])}</span>}
+          </button>
+        ))}
+      </div>
+      {/* 界面风格（第三维）：二次元 / 修仙 / 漫画程序员，与强调色、明暗模式正交 */}
+      <div className="theme-picker" role="radiogroup" aria-label={t('theme.styleLabel')}>
+        {STYLES.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            role="radio"
+            aria-checked={style === item.id}
+            className={`theme-option ${style === item.id ? 'is-selected' : ''}`}
+            onClick={() => { setStyle(item.id); applyStyle(item.id) }}
+            title={t(item.nameKey)}
+          >
+            <span className="theme-swatch" style={{ background: STYLE_SWATCHES[item.id] }} />
+            {!compact && <span>{t(item.nameKey)}</span>}
           </button>
         ))}
       </div>

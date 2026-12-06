@@ -1,7 +1,8 @@
 # MoonGlass 当前版本发布说明
 
-当前产品版本为 **v1.2.1**，Windows x64 绿色版见 [v1.2.1 Release](https://github.com/MoonGlassAgent/MoonGlass/releases/tag/v1.2.1)。公开源码范围保持不变。
+当前产品版本为 **v1.3.0**，Windows x64 绿色版见 [v1.3.0 Release](https://github.com/MoonGlassAgent/MoonGlass/releases/tag/v1.3.0)。公开源码范围保持不变。
 
+- [v1.3.0 中文更新说明](./RELEASE-NOTES-v1.3.0-ZH-CN.md)
 - [v1.2.1 中文更新说明](./RELEASE-NOTES-v1.2.1-ZH-CN.md)
 - [v1.1.8 中文更新说明](./RELEASE-NOTES-v1.1.8-ZH-CN.md)
 - [v0.9.8 中文发布说明](./RELEASE-NOTES-v0.9.8-ZH-CN.md)

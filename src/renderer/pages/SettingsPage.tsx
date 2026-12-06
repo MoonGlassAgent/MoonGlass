@@ -42,7 +42,20 @@ export function SettingsPage(): React.JSX.Element {
 
 function AppearanceSection(): React.JSX.Element {
   const { t, locale } = useTranslation()
-
+  /** GPU 兼容开关：标记文件为准（启动时主进程读取），本地状态仅用于即时显示 */
+  const [gpuDisabled, setGpuDisabled] = useState(false)
+  useEffect(() => {
+    // 防御：旧版 preload（未重启主进程）没有该 API 时直接按未禁用显示，不让设置页崩溃
+    if (typeof window.moonglass.ui.getHardwareAccelerationDisabled === 'function') {
+      void window.moonglass.ui.getHardwareAccelerationDisabled().then(setGpuDisabled).catch(() => undefined)
+    }
+  }, [])
+  const toggleGpu = (disabled: boolean): void => {
+    setGpuDisabled(disabled)
+    if (typeof window.moonglass.ui.setHardwareAcceleration === 'function') {
+      void window.moonglass.ui.setHardwareAcceleration(disabled)
+    }
+  }
   return (
     <section className="surface-panel mb-5 rounded-lg border border-zinc-200 bg-white p-4">
       <div className="mb-3">
@@ -50,6 +63,20 @@ function AppearanceSection(): React.JSX.Element {
         <p className="mt-0.5 text-xs text-zinc-500">{t('settings.appearance.description')}</p>
       </div>
       <ThemePicker />
+      <div className="mt-4 rounded border border-zinc-200 bg-zinc-50 px-3 py-2">
+        <label className="flex items-start gap-2 text-xs text-zinc-700">
+          <input
+            type="checkbox"
+            checked={gpuDisabled}
+            onChange={(event) => toggleGpu(event.target.checked)}
+            className="mt-0.5 h-3.5 w-3.5 accent-blue-600"
+          />
+          <span>
+            <span className="font-medium">{t('settings.appearance.gpuCompat')}</span>
+            <span className="mt-0.5 block text-[11px] text-zinc-500">{t('settings.appearance.gpuCompatHint')}</span>
+          </span>
+        </label>
+      </div>
       <div className="mt-4">
         <h3 className="mb-2 text-xs font-medium text-zinc-500">{t('common.language')}</h3>
         <div className="color-mode-picker" role="radiogroup" aria-label={t('common.language')}>
