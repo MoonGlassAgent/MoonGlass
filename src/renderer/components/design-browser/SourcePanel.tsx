@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { X } from 'lucide-react'
 import { useTranslation } from '../../i18n'
 import Prism from '../../utils/prism-setup'
@@ -74,7 +74,14 @@ export function SourcePanel({
     if (word) onWord(word, action)
   }
 
-  const lines = content?.split(/\r?\n/) ?? []
+  const lines = useMemo(() => content?.split(/\r?\n/) ?? [], [content])
+  // 高亮结果按文件内容缓存：原实现每次渲染（单击/拖拽分栏/状态变化）都对全文件逐行
+  // Prism.highlight，数千行文件每次交互都要付出整份高亮成本；content-visibility 让
+  // 屏外行不参与布局/绘制，无需引入虚拟滚动依赖
+  const highlightedLines = useMemo(
+    () => lines.map((text) => (text ? Prism.highlight(text, verilogGrammar, 'verilog') : ' ')),
+    [lines]
+  )
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-zinc-50">
@@ -124,6 +131,7 @@ export function SourcePanel({
               <div
                 key={lineNumber}
                 data-source-line={lineNumber}
+                style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 20px' }}
                 className={`min-w-max border-l-2 px-2 ${
                   lineNumber === line
                     ? 'border-sky-400 bg-sky-950/50'
@@ -136,9 +144,7 @@ export function SourcePanel({
                 <code
                   className="language-verilog"
                   // eslint-disable-next-line react/no-danger
-                  dangerouslySetInnerHTML={{
-                    __html: text ? Prism.highlight(text, verilogGrammar, 'verilog') : ' '
-                  }}
+                  dangerouslySetInnerHTML={{ __html: highlightedLines[index] }}
                 />
               </div>
             )

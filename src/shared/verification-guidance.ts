@@ -178,6 +178,11 @@ export interface GuidanceState {
   regressions?: Array<{ passed: boolean; testsTotal: number; coverage: Record<string, number> }>
   formalResults?: Array<{ status: string; mode: string; scenarioId?: string; obligation?: 'required' | 'supplemental'; classification?: string }>
   closureAssessment?: { status: string; blockers: string[]; warnings: string[]; residualRisks: string[]; nextActions: string[]; metrics: { impactUnknown: number } }
+  signoffPackage?: {
+    status: string
+    semanticFingerprint?: string
+    finalApproval?: { approver: string; rationale: string; approvedAt: string; semanticFingerprint: string }
+  }
   multiOracle?: { criticalInsufficient: string[]; conflicts: string[] }
   explorationHistory?: { saturation: { status: string; completedRounds: number; noProgressStreak: number; explanation: string } }
   mutationAssessment?: { status: string; weightedScore: number | null; threshold: number; blockingSurvivors: string[] }
@@ -400,7 +405,7 @@ export function deriveVerificationActions(state: GuidanceState, tr: GuidanceTran
         title: tr('verification.actionTexts.w3Title'),
         detail: tr('verification.actionTexts.w3Detail'),
         count: 1,
-        prompt: '推进 W3 签核：RTL 变更后先重新采集覆盖率（旧 rtlHash 数据门禁不采信），再执行覆盖率闭合、Formal、Mutation、全量回归，处理残余风险审批，完成后 review_verification_evidence。'
+        prompt: '推进 W3 签核：使用 coverageOptimization="O0" 重新采集覆盖率并核对 coverageCollectionId/status/error，采集失败或未更新时不得使用历史覆盖率（旧 rtlHash 数据门禁不采信），再执行覆盖率闭合、Formal、Mutation、全量回归，处理残余风险审批，完成后 review_verification_evidence。'
       })
     }
   }
@@ -570,7 +575,10 @@ export function deriveVerificationActions(state: GuidanceState, tr: GuidanceTran
       prompt: '选择最高优先级未闭环 Intent，执行适合的 Simulation、Assertion、Formal 或 Static 方法，保存原始证据并重新生成态势。'
     })
   }
-  if (open === 0 && failedRegressions + failedFormal === 0) {
+  const finalSigned = s.signoffPackage?.status !== 'NOT_READY'
+    && Boolean(s.signoffPackage?.semanticFingerprint)
+    && s.signoffPackage?.finalApproval?.semanticFingerprint === s.signoffPackage?.semanticFingerprint
+  if (open === 0 && failedRegressions + failedFormal === 0 && !finalSigned) {
     actions.push({
       id: 'signoff-review',
       priority: 'P2',

@@ -54,5 +54,29 @@ export const projects: ProjectsMessages = {
   pendingActionsTooltip: 'Awaiting your action:\n{titles}',
   // 上轮被应用退出中断（会话历史保留，续跑只需在原会话继续输入）
   sessionInterrupted: 'Interrupted · Ready to Resume',
-  sessionInterruptedTooltip: 'Sessions interrupted on last quit: {sessions}; history is preserved, keep typing to resume'
+  sessionInterruptedTooltip: 'Sessions interrupted on last quit: {sessions}; history is preserved, keep typing to resume',
+  modelPolicy: {
+    title: 'Project Role Models',
+    hint: 'Session selections are used by default. A unified model sets the project default, and role overrides apply only to their subtasks. Invalid entries fall back through the inheritance chain.',
+    unified: 'Unified project model (optional)',
+    inheritSession: 'Use session selection / first available model',
+    inheritUnified: 'Inherit unified model',
+    roles: {
+      REQ_SPEC: 'Requirements & Specs',
+      ARCH: 'Architecture',
+      RTL: 'RTL Implementation',
+      VERIF: 'Verification Main Session',
+      QA: 'Quality Assurance',
+      SYNTH: 'Logic Synthesis',
+      ARCH_REVIEW: 'ARCH Independent Review',
+      RTL_REVIEW: 'RTL Independent Review',
+      VERIF_PLANNING: 'Verification Planning',
+      VERIF_W1: 'W1 Basic Verification',
+      VERIF_W2: 'W2 Supplemental Verification',
+      VERIF_W3: 'W3 Sign-off',
+      VERIF_DIAGNOSTIC: 'Verification Diagnostics',
+      RTL_FIX: 'RTL Fix',
+      MODULE_UT: 'Module UT'
+    }
+  }
 }

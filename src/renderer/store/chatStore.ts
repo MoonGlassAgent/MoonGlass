@@ -329,6 +329,88 @@ function pushError(set: Set, err: unknown): void {
 }
 
 function applyEvent(set: Set, event: AgentStreamEvent): void {
+  // text/thinking delta 按 rAF 合批：一帧内多个 delta 只触发一次 set()，
+  // 流式渲染与显示帧对齐，避免每个 IPC 批次都引发一次完整渲染
+  if (event.type === 'text-delta') {
+    pendingTextDelta += event.delta
+    scheduleDeltaFlush(set)
+    return
+  }
+  if (event.type === 'thinking-delta') {
+    pendingThinkingDelta += event.delta
+    scheduleDeltaFlush(set)
+    return
+  }
+  flushPendingDeltas(set)
+  applyNonDeltaEvent(set, event)
+}
+
+let pendingTextDelta = ''
+let pendingThinkingDelta = ''
+let deltaFlushScheduled = false
+
+function scheduleDeltaFlush(set: Set): void {
+  if (deltaFlushScheduled) return
+  deltaFlushScheduled = true
+  requestAnimationFrame(() => {
+    deltaFlushScheduled = false
+    flushPendingDeltas(set)
+  })
+}
+
+function flushPendingDeltas(set: Set): void {
+  const text = pendingTextDelta
+  const thinking = pendingThinkingDelta
+  pendingTextDelta = ''
+  pendingThinkingDelta = ''
+  if (text) appendTextDelta(set, text)
+  if (thinking) appendThinkingDelta(set, thinking)
+}
+
+function appendTextDelta(set: Set, delta: string): void {
+  set((s) => {
+    // 有累加目标则追加，否则新建 assistant 消息
+    if (s.streamTargetId && s.messages.at(-1)?.id === s.streamTargetId) {
+      const last = s.messages.at(-1)!
+      return {
+        messages: [...s.messages.slice(0, -1), { ...last, text: appendStream(last.text, delta) }]
+      }
+    }
+    const msg: AgentUiMessage = {
+      id: nextId(),
+      role: 'assistant',
+      text: delta,
+      timestamp: Date.now()
+    }
+    return { messages: trimMessages([...s.messages, msg]), streamTargetId: msg.id }
+  })
+}
+
+function appendThinkingDelta(set: Set, delta: string): void {
+  set((s) => {
+    // 追加到当前流式目标 assistant 消息的 thinking 字段
+    if (s.streamTargetId && s.messages.at(-1)?.id === s.streamTargetId && s.messages.at(-1)?.role === 'assistant') {
+      const last = s.messages.at(-1)!
+      return {
+        messages: [
+          ...s.messages.slice(0, -1),
+          { ...last, thinking: appendStream(last.thinking ?? '', delta) }
+        ]
+      }
+    }
+    // 没有目标时新建 assistant 占位消息
+    const msg: AgentUiMessage = {
+      id: nextId(),
+      role: 'assistant',
+      text: '',
+      thinking: delta,
+      timestamp: Date.now()
+    }
+    return { messages: trimMessages([...s.messages, msg]), streamTargetId: msg.id }
+  })
+}
+
+function applyNonDeltaEvent(set: Set, event: AgentStreamEvent): void {
   switch (event.type) {
     case 'agent-start':
       set(() => ({ streaming: true, aborting: false, streamTargetId: null }))
@@ -336,49 +418,6 @@ function applyEvent(set: Set, event: AgentStreamEvent): void {
 
     case 'agent-settled':
       set(() => ({ streaming: false, aborting: false, streamTargetId: null }))
-      break
-
-    case 'text-delta':
-      set((s) => {
-        // 有累加目标则追加，否则新建 assistant 消息
-        if (s.streamTargetId && s.messages.at(-1)?.id === s.streamTargetId) {
-          const last = s.messages.at(-1)!
-          return {
-            messages: [...s.messages.slice(0, -1), { ...last, text: appendStream(last.text, event.delta) }]
-          }
-        }
-        const msg: AgentUiMessage = {
-          id: nextId(),
-          role: 'assistant',
-          text: event.delta,
-          timestamp: Date.now()
-        }
-        return { messages: trimMessages([...s.messages, msg]), streamTargetId: msg.id }
-      })
-      break
-
-    case 'thinking-delta':
-      set((s) => {
-        // 追加到当前流式目标 assistant 消息的 thinking 字段
-        if (s.streamTargetId && s.messages.at(-1)?.id === s.streamTargetId && s.messages.at(-1)?.role === 'assistant') {
-          const last = s.messages.at(-1)!
-          return {
-            messages: [
-              ...s.messages.slice(0, -1),
-              { ...last, thinking: appendStream(last.thinking ?? '', event.delta) }
-            ]
-          }
-        }
-        // 没有目标时新建 assistant 占位消息
-        const msg: AgentUiMessage = {
-          id: nextId(),
-          role: 'assistant',
-          text: '',
-          thinking: event.delta,
-          timestamp: Date.now()
-        }
-        return { messages: trimMessages([...s.messages, msg]), streamTargetId: msg.id }
-      })
       break
 
     case 'tool-start':
@@ -401,12 +440,13 @@ function applyEvent(set: Set, event: AgentStreamEvent): void {
 
     case 'tool-update':
       set((s) => {
-        // 长耗时工具的中间进度：按 toolCallId 回填到对应“执行中…”卡片
-        const idx = [...s.messages]
-          .reverse()
-          .findIndex((m) => m.role === 'tool' && (m.toolCallId ? m.toolCallId === event.toolCallId : m.toolName === event.toolName))
-        if (idx === -1) return {}
-        const realIdx = s.messages.length - 1 - idx
+        // 长耗时工具的中间进度：按 toolCallId 回填到对应“执行中…”卡片（逆序查找，不做全数组反转拷贝）
+        let realIdx = -1
+        for (let i = s.messages.length - 1; i >= 0; i--) {
+          const m = s.messages[i]!
+          if (m.role === 'tool' && (m.toolCallId ? m.toolCallId === event.toolCallId : m.toolName === event.toolName)) { realIdx = i; break }
+        }
+        if (realIdx === -1) return {}
         const target = s.messages[realIdx]
         const base = target.text && target.text !== '执行中…' ? target.text : ''
         const next = base ? `${base}\n${event.text}` : (event.text || '执行中…')
@@ -422,12 +462,14 @@ function applyEvent(set: Set, event: AgentStreamEvent): void {
 
     case 'tool-end':
       set((s) => {
-        // 按 toolCallId 精确回填；兼容旧事件时才回退到工具名。
-        const idx = [...s.messages]
-          .reverse()
-          .findIndex((m) => m.role === 'tool' && m.text === '执行中…' && (
+        // 按 toolCallId 精确回填；兼容旧事件时才回退到工具名（逆序查找，不做全数组反转拷贝）。
+        let idx = -1
+        for (let i = s.messages.length - 1; i >= 0; i--) {
+          const m = s.messages[i]!
+          if (m.role === 'tool' && m.text === '执行中…' && (
             m.toolCallId ? m.toolCallId === event.toolCallId : m.toolName === event.toolName
-          ))
+          )) { idx = i; break }
+        }
         const output = event.output || (event.isError ? '（执行失败）' : '（无输出）')
         if (idx === -1) {
           return {
@@ -446,7 +488,7 @@ function applyEvent(set: Set, event: AgentStreamEvent): void {
             ])
           }
         }
-        const realIdx = s.messages.length - 1 - idx
+        const realIdx = idx
         const target = s.messages[realIdx]
         return {
           messages: [

@@ -34,6 +34,7 @@ import {
   type VerifRunLoopState
 } from '@shared/types'
 import { serializeDecisionResponses } from '@shared/agent-interaction'
+import type { DesignReviewControlState, DesignReviewType } from '@shared/ipc-contract'
 import { PhaseBoard, type GatePanelData } from '../components/PhaseBoard'
 import { ChatPanel, SessionTabs } from '../components/ChatPanel'
 import { FileTree } from '../components/FileTree'
@@ -61,6 +62,7 @@ import {
   type VerifRunDecisionEntryView
 } from '../components/verif-run'
 import { ModuleUtCard } from '../components/verif-run/ModuleUtCard'
+import { SubsystemWorkspace } from '../components/SubsystemWorkspace'
 import { GlossaryTip } from '../components/GlossaryTip'
 import { useChatStore } from '../store/chatStore'
 import { useManagedStore } from '../store/managedStore'
@@ -277,19 +279,28 @@ export function WorkspacePage(): React.JSX.Element {
   const { t } = useTranslation()
   const [project, setProject] = useState<ChipProject | null>(null)
   const [gate, setGate] = useState<GatePanelData | null>(null)
-  const [generatingDashboard, setGeneratingDashboard] = useState(false)
+  const [designReviewControl, setDesignReviewControl] = useState<DesignReviewControlState | null>(null)
+  const [designReviewBusy, setDesignReviewBusy] = useState(false)
 
   // 分栏布局状态（px）
   const [sidebarW, setSidebarW] = useState(200)
 
   const [mainTab, setMainTab] = useState<MainTab>('chat')
+  const [subsystemAvailable, setSubsystemAvailable] = useState(false)
   // 「验证运行」只在 VERIF 阶段存在：非该阶段隐藏页签，并把选中回退到对话，
   // 避免在其它阶段停留在一个空的验证运行面板上（阶段切换不清空 openFiles 等其它页签）。
   const showVerifRun = project?.currentPhase === 'VERIF'
-  const visibleMainTab = mainTab === 'verifrun' && !showVerifRun ? 'chat' : mainTab
+  const visibleMainTab = (mainTab === 'verifrun' && !showVerifRun) || (mainTab === 'subsystem' && !subsystemAvailable) ? 'chat' : mainTab
   useEffect(() => {
     if (!showVerifRun) setMainTab((tab) => (tab === 'verifrun' ? 'chat' : tab))
   }, [showVerifRun])
+  useEffect(() => {
+    setSubsystemAvailable(false)
+    setMainTab((tab) => (tab === 'subsystem' ? 'chat' : tab))
+  }, [projectId])
+  useEffect(() => {
+    if (!subsystemAvailable) setMainTab((tab) => (tab === 'subsystem' ? 'chat' : tab))
+  }, [subsystemAvailable])
   const [openFiles, setOpenFiles] = useState<OpenFile[]>([])
   const [treeTick, setTreeTick] = useState(0)
   const [verifLog, setVerifLog] = useState<string[]>([])
@@ -327,8 +338,15 @@ export function WorkspacePage(): React.JSX.Element {
   const startAgentTask = useChatStore((s) => s.startTask)
   const clearAgentAfterPhasePurge = useChatStore((s) => s.clearAfterPhasePurge)
 
+  const lastProjectJsonRef = useRef('')
   const reload = useCallback(async () => {
-    setProject(await window.moonglass.project.get(projectId))
+    const next = await window.moonglass.project.get(projectId)
+    if (!next) return
+    // 内容未变则跳过 setState：避免高频刷新（事件推送/兜底轮询）触发整页无效重渲染
+    const serialized = JSON.stringify(next)
+    if (serialized === lastProjectJsonRef.current) return
+    lastProjectJsonRef.current = serialized
+    setProject(next)
   }, [projectId])
 
   // 发起模块 UT（MODULE-UT-UI-HANDOFF §1）：契约 agent:start-module-ut 已落地，错误直接透传卡片红条
@@ -400,9 +418,17 @@ export function WorkspacePage(): React.JSX.Element {
     }
   }, [agentStreaming, reload])
   useEffect(() => {
-    const timer = window.setInterval(() => { void reload() }, 2000)
-    return () => window.clearInterval(timer)
-  }, [reload])
+    // 项目记录变更由主进程推送（save 落库即触发，含工作区文件变更对账），替代原 2s 轮询；
+    // 保留 60s 兜底轮询防止推送漏达，配合 reload 内容去重，兜底几乎零渲染成本。
+    const unsubscribe = window.moonglass.project.onChanged((payload) => {
+      if (payload.projectId === projectId) void reload()
+    })
+    const timer = window.setInterval(() => { void reload() }, 60_000)
+    return () => {
+      unsubscribe()
+      window.clearInterval(timer)
+    }
+  }, [reload, projectId])
 
   const refreshOpenFile = useCallback(async (relPath: string): Promise<void> => {
     const result = await window.moonglass.fs.readFile(projectId, relPath)
@@ -473,7 +499,7 @@ export function WorkspacePage(): React.JSX.Element {
     localStorage.setItem('moonglass:viewer-word-wrap', String(wordWrap))
   }, [wordWrap])
   const requestFileFind = useCallback((): void => {
-    if (mainTab === 'chat') return
+    if (mainTab === 'chat' || mainTab === 'verifrun' || mainTab === 'subsystem') return
     if (/\.md$/i.test(mainTab) && markdownPreview) {
       setMarkdownPreview(false)
       window.setTimeout(() => setFindRequestKey((key) => key + 1), 0)
@@ -483,7 +509,7 @@ export function WorkspacePage(): React.JSX.Element {
   }, [mainTab, markdownPreview])
   useEffect(() => {
     const listener = (event: KeyboardEvent): void => {
-      if (mainTab === 'chat' || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'f') return
+      if (mainTab === 'chat' || mainTab === 'verifrun' || mainTab === 'subsystem' || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'f') return
       event.preventDefault()
       event.stopPropagation()
       requestFileFind()
@@ -495,18 +521,22 @@ export function WorkspacePage(): React.JSX.Element {
     localStorage.setItem('moonglass:viewer-font-size', String(viewerFontSize))
   }, [viewerFontSize])
   useEffect(() => {
-    if (mainTab === 'chat') return
-    const timer = window.setInterval(() => { void refreshOpenFile(mainTab) }, 2000)
-    return () => window.clearInterval(timer)
-  }, [mainTab, refreshOpenFile])
+    if (mainTab === 'chat' || mainTab === 'verifrun' || mainTab === 'subsystem') return
+    // 打开文件变更由主进程单文件监视推送（父目录监听，兼容原子写），替代原 2s 全量重读轮询
+    void window.moonglass.fs.watchFile(projectId, mainTab)
+    return () => { void window.moonglass.fs.unwatchFile(projectId, mainTab) }
+  }, [mainTab, projectId, refreshOpenFile])
+  const openFileRef = useRef(openFile)
+  openFileRef.current = openFile
   useEffect(() => {
     const listener = (event: Event): void => {
       const path = (event as CustomEvent<{ path?: string }>).detail?.path
-      if (path) void openFile(path)
+      if (path) void openFileRef.current(path)
     }
     window.addEventListener('moonglass-open-project-file', listener)
     return () => window.removeEventListener('moonglass-open-project-file', listener)
-  })
+    // 空依赖 + latest-ref：openFile 每次渲染都是新闭包，直接作依赖会反复解绑/重绑监听
+  }, [])
 
   const closeFile = (relPath: string): void => {
     setOpenFiles((files) => files.filter((f) => f.path !== relPath))
@@ -562,6 +592,55 @@ export function WorkspacePage(): React.JSX.Element {
 
   const appendLog = (msg: string): void => {
     setVerifLog((prev) => [...prev, `[${new Date().toLocaleTimeString()}] ${msg}`])
+  }
+
+  const designReviewType: DesignReviewType | null = project?.currentPhase === 'ARCH' ? 'arch-consistency' : project?.currentPhase === 'RTL' ? 'rtl-semantic' : null
+  const loadDesignReviewControl = useCallback(async (): Promise<void> => {
+    if (!designReviewType) {
+      setDesignReviewControl(null)
+      return
+    }
+    try {
+      setDesignReviewControl(await window.moonglass.agent.getDesignReviewControl(projectId, designReviewType))
+    } catch {
+      setDesignReviewControl(null)
+    }
+  }, [designReviewType, projectId])
+
+  useEffect(() => {
+    void loadDesignReviewControl()
+    // 评审控制文件由主进程单文件监视推送触发重载，替代原 2s 轮询（ARCH/RTL 之外不订阅）
+    if (!designReviewType) return
+    void window.moonglass.fs.watchFile(projectId, 'reports/design-review-control.json')
+    return () => { void window.moonglass.fs.unwatchFile(projectId, 'reports/design-review-control.json') }
+  }, [loadDesignReviewControl, designReviewType, projectId])
+
+  useEffect(() => {
+    const unsubscribe = window.moonglass.fs.onFileChanged((payload) => {
+      if (payload.projectId !== projectId) return
+      if (payload.relPath === mainTab && mainTab !== 'chat' && mainTab !== 'verifrun' && mainTab !== 'subsystem') void refreshOpenFile(mainTab)
+      if (payload.relPath === 'reports/design-review-control.json') void loadDesignReviewControl()
+    })
+    return unsubscribe
+  }, [mainTab, projectId, refreshOpenFile, loadDesignReviewControl])
+
+  const handleDesignReviewAction = async (action: 'dispatch' | 'accept' | 'pause' | 'resume'): Promise<void> => {
+    if (!designReviewType || designReviewBusy) return
+    setDesignReviewBusy(true)
+    try {
+      const api = action === 'dispatch' ? window.moonglass.agent.dispatchDesignReview
+        : action === 'accept' ? window.moonglass.agent.acceptDesignReview
+          : action === 'pause' ? window.moonglass.agent.pauseDesignReview
+            : window.moonglass.agent.resumeDesignReview
+      const control = await api(projectId, designReviewType)
+      setDesignReviewControl(control)
+      if (control.message) appendLog(control.message)
+    } catch (error) {
+      appendLog(error instanceof Error ? error.message : String(error))
+      await loadDesignReviewControl()
+    } finally {
+      setDesignReviewBusy(false)
+    }
   }
 
   const handleEnterPhase = async (to: Phase): Promise<void> => {
@@ -770,11 +849,12 @@ export function WorkspacePage(): React.JSX.Element {
     try {
       await sendAgentPrompt(
         '请完成 W3 签核。停止边界是“签核包生成且独立证据审查有结论”：\n' +
-        '1. 运行覆盖率签核回归（Windows 用 run_simulation mode="cpp" 采集行/条件/翻转/FSM 覆盖率），确认达标或把缺口按 C1-C6 分类记录\n' +
+        '1. 运行覆盖率签核回归（Windows 用 run_simulation mode="cpp", coverageOptimization="O0" 采集行/条件/翻转/FSM 覆盖率；其他平台用 Cocotb + Verilator + coverageOptimization="O0"），核对 coverageCollectionId/status/error，采集失败或未更新时不得使用历史覆盖率；确认达标或把缺口按 C1-C6 分类记录\n' +
         '2. 完成 required Formal 义务；工具限制记入残余风险，不得伪称失败也不得把有限深度 BMC 说成证明\n' +
         '3. 核对 Multi-Oracle 冲突与关键场景的独立判定域覆盖；Mutation survivor 未经批准默认阻断\n' +
         '4. 残余风险逐项处理：优先用证据关闭，确需豁免的等待用户在 signoff-approvals.json 中具名审批，Agent 不得代替用户写审批\n' +
-        '5. 最后调用 review_verification_scenarios 与 review_verification_evidence 独立审查原始证据；输出签核结论（READY_FOR_HUMAN_SIGNOFF / CONDITIONALLY_READY / NOT_READY）、证据包路径与遗留项，然后停止'
+        '5. 最后调用 review_verification_scenarios 与 review_verification_evidence 独立审查原始证据；输出签核结论（READY_FOR_HUMAN_SIGNOFF / CONDITIONALLY_READY / NOT_READY）、证据包路径与遗留项，然后停止\n' +
+        '6. 最终签发只能由具名责任人在 signoff-approvals.json 记录 riskId=FINAL-SIGNOFF、签核包当前 semanticFingerprint、approver、rationale、approvedAt；Agent 不得代写。签发后重建态势，指纹匹配时 W3 完成，不再重复执行签核采集'
       )
       appendLog(t('workspace.log.signoffDone'))
     } catch (err) {
@@ -795,20 +875,6 @@ export function WorkspacePage(): React.JSX.Element {
     if (!window.confirm(t('workspace.confirm.completeProject'))) return
     const updated = await window.moonglass.phase.completeProject(projectId)
     if (updated) setProject(updated)
-  }
-
-  const handleGenerateDashboard = async (): Promise<void> => {
-    setGeneratingDashboard(true)
-    try {
-      const result = await window.moonglass.project.generateDashboard(projectId)
-      appendLog(t('workspace.log.dashboardGenerated', { path: result.path }))
-      if (!result.opened) appendLog(t('workspace.log.dashboardNotOpened'))
-      setTreeTick((tick) => tick + 1)
-    } catch (error) {
-      appendLog(t('workspace.log.dashboardFailed', { error: error instanceof Error ? error.message : String(error) }))
-    } finally {
-      setGeneratingDashboard(false)
-    }
   }
 
   const handleVerificationGuidanceAction = async (prompt: string): Promise<void> => {
@@ -1083,7 +1149,11 @@ export function WorkspacePage(): React.JSX.Element {
     } catch (error) {
       failure = error instanceof Error ? error.message : String(error)
       outcome = failure === '用户停止托管' ? 'stopped' : /托管已暂停|L3\/L4/.test(failure) ? 'paused' : 'failed'
-      const running = steps.findLast((step) => step.status === 'running')
+      // 逆序查找最后一个 running（lib 目标低于 es2023，无 Array.findLast）
+      let running: ManagedStep | undefined
+      for (let i = steps.length - 1; i >= 0; i--) {
+        if (steps[i]!.status === 'running') { running = steps[i]; break }
+      }
       if (running) {
         running.status = 'failed'
         running.detail = failure
@@ -1295,14 +1365,13 @@ export function WorkspacePage(): React.JSX.Element {
           <button type="button" onClick={() => setChangeDialogOpen(true)} disabled={managedRunning || agentStreaming} className="rounded border border-zinc-300 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-50">
             {t('workspace.startChange')}
           </button>
-          <button
-            type="button"
-            onClick={() => void handleGenerateDashboard()}
-            disabled={generatingDashboard}
-            className="rounded border border-zinc-300 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-50"
+          <Link
+            to="/dashboard/$projectId"
+            params={{ projectId }}
+            className="rounded border border-zinc-300 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-100"
           >
-            {generatingDashboard ? t('workspace.generatingDashboard') : t('workspace.generateDashboard')}
-          </button>
+            {t('workspace.generateDashboard')}
+          </Link>
           <Link
             to="/verification-posture/$projectId"
             params={{ projectId }}
@@ -1351,6 +1420,12 @@ export function WorkspacePage(): React.JSX.Element {
           onResetPhase={(phase, mode) => void handleResetPhase(phase, mode)}
           backgroundRunningPhases={backgroundRunningPhases}
           gate={gate}
+          designReviewControl={designReviewControl}
+          designReviewBusy={designReviewBusy}
+          onDispatchDesignReview={() => void handleDesignReviewAction('dispatch')}
+          onAcceptDesignReview={() => void handleDesignReviewAction('accept')}
+          onPauseDesignReview={() => void handleDesignReviewAction('pause')}
+          onResumeDesignReview={() => void handleDesignReviewAction('resume')}
         />
 
         {/* 门禁检查结果区：显示 gate 结果 + 重新检查按钮 */}
@@ -1425,11 +1500,25 @@ export function WorkspacePage(): React.JSX.Element {
                   {t('workspace.tabs.verifRun')}
                 </button>
               )}
+              {subsystemAvailable && (
+                <button
+                  type="button"
+                  data-testid="subsystem-tab"
+                  onClick={() => setMainTab('subsystem')}
+                  className={`shrink-0 rounded-t px-3 py-1.5 text-xs ${
+                    visibleMainTab === 'subsystem' ? 'bg-violet-100 font-medium text-violet-800' : 'text-violet-600 hover:text-violet-800'
+                  }`}
+                >
+                  {t('subsystem.console')}
+                </button>
+              )}
               {/* 对话组：主页签 + 会话标签共享一个浅底包络容器，明确表示会话隶属于对话视图 */}
               <div className={`flex shrink-0 items-center gap-1 rounded-t-md border border-b-0 px-1.5 py-1 ${
                 mainTab === 'chat' ? 'border-zinc-300 bg-zinc-100' : 'border-zinc-200 bg-zinc-50/70'
               }`}>
                 <button
+                  type="button"
+                  data-testid="chat-tab"
                   onClick={() => setMainTab('chat')}
                   className={`shrink-0 rounded px-2.5 py-0.5 text-xs ${
                     mainTab === 'chat' ? 'bg-white font-medium text-zinc-800 shadow-sm' : 'text-zinc-500 hover:text-zinc-700'
@@ -1459,6 +1548,15 @@ export function WorkspacePage(): React.JSX.Element {
             <div className="workspace-content flex-1 min-h-0">
               <div className={visibleMainTab === 'chat' ? 'h-full' : 'hidden'}>
                 <ChatPanel projectId={project.id} phase={project.currentPhase} loopDecisions={verifRunData?.decisions ?? []} onLoopDecision={handleRunLoopDecide} />
+              </div>
+
+              <div className={visibleMainTab === 'subsystem' ? 'h-full min-h-0 p-3' : 'hidden'}>
+                <SubsystemWorkspace
+                  projectId={project.id}
+                  onOpenFile={(path) => void openFile(path)}
+                  onActivateChat={() => setMainTab('chat')}
+                  onAvailabilityChange={setSubsystemAvailable}
+                />
               </div>
 
               {/* 验证运行页签（方案 C + 外层循环批 4）：外层循环卡置顶，批次进度/修复卡在下；

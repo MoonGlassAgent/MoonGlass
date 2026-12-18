@@ -118,6 +118,18 @@ export function CodeViewer({ path, content, line, column, revealKey, findRequest
     }
   }, [])
 
+  // 卸载时显式销毁 model：@monaco-editor/react 卸载只 dispose 编辑器，
+  // model 按 path URI 缓存在 Monaco 全局注册表里，关 Tab 不清理会逐文件累积泄漏
+  useEffect(() => {
+    return () => {
+      const editor = editorRef.current
+      const model = editor?.getModel()
+      editor?.dispose()
+      model?.dispose()
+      editorRef.current = null
+    }
+  }, [])
+
   useEffect(() => {
     if (!line || !editorRef.current) return
     editorRef.current.revealLineInCenter(line)

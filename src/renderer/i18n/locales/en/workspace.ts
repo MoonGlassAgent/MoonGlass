@@ -5,7 +5,7 @@ export const workspace: WorkspaceMessages = {
   backToProjects: 'Back to Projects',
   currentPhase: 'Current phase: {phase} · {label}',
   startChange: 'New Change',
-  generateDashboard: 'Generate Dashboard',
+  generateDashboard: 'Project Status Dashboard',
   generatingDashboard: 'Generating…',
   verificationPosture: 'Verification Posture',
   board: 'Process Board',

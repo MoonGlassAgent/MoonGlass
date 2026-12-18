@@ -150,7 +150,11 @@ function AttemptItem({ attempt }: { attempt: BoardAttempt }): React.JSX.Element 
         <span>{t('board.attempts.colStartedAt')} {formatTime(attempt.startedAt)}</span>
         <span>{t('board.attempts.colSettledAt')} {formatTime(attempt.settledAt)}</span>
       </div>
+      {attempt.changeKind && <div className="mt-1 text-[11px] text-zinc-500">{t(`board.changeKind.${attempt.changeKind}` as MessageKey)}</div>}
+      {attempt.sessionName && <div className="mt-1 truncate font-mono text-[10px] text-zinc-400" title={attempt.sessionName}>{t('board.attempts.session', { name: attempt.sessionName })}</div>}
+      {attempt.scenarioIds && attempt.scenarioIds.length > 0 && <div className="mt-1 truncate font-mono text-[10px] text-zinc-400" title={attempt.scenarioIds.join(', ')}>{t('board.attempts.scenarios', { ids: attempt.scenarioIds.join(', ') })}</div>}
       {attempt.note && <div className="mt-1 text-[11px] leading-normal text-zinc-600">{attempt.note}</div>}
+      {attempt.evidenceRefs && attempt.evidenceRefs.length > 0 && <div className="mt-1 space-y-0.5 text-[10px] text-zinc-400">{attempt.evidenceRefs.map((ref) => <div key={ref} className="break-all font-mono" title={ref}>{ref}</div>)}</div>}
     </li>
   )
 }

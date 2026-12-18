@@ -694,7 +694,9 @@ select {
   background-color: var(--app-bg);
   background-image: url('./assets/workbench-texture.png');
   background-size: 384px 384px;
-  background-attachment: fixed;
+  /* 不使用 background-attachment: fixed：Windows ANGLE D3D11 下它会强制整视口
+     背景在滚动时反复重绘，是合成路径的常见卡顿源。应用外壳本身不滚动，
+     纹理视觉表现不变；大面积 backdrop-filter 区域待真实 profile 后再决定是否调整。 */
 }
 
 .workspace-header,

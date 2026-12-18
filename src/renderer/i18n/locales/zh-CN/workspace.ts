@@ -11,7 +11,7 @@ export const workspace = {
   backToProjects: '返回项目列表',
   currentPhase: '当前阶段：{phase} · {label}',
   startChange: '发起变更',
-  generateDashboard: '生成总体报告',
+  generateDashboard: '项目状态看板',
   generatingDashboard: '正在生成…',
   verificationPosture: '验证态势',
   board: '流程看板',

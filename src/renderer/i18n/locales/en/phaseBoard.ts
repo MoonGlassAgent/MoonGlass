@@ -21,5 +21,10 @@ export const phaseBoard: PhaseBoardMessages = {
   projectCompleted: 'Project completed',
   gateBlocked: 'Gate checks failed; advance was blocked. Fix the issues and retry, or click "Advance" again and confirm a forced advance.',
   gateForced: 'Gate checks did not fully pass; the user confirmed a forced advance. The following issues remain as leftovers (red exclamation mark).',
-  gateAllowed: 'Advance allowed; the following issues have been recorded as leftovers.'
+  gateAllowed: 'Advance allowed; the following issues have been recorded as leftovers.',
+  dispatchDesignReview: 'Dispatch Design Review',
+  acceptDesignReview: 'Accept Findings and Fix',
+  pauseDesignReview: 'Pause Review–Fix',
+  pausingDesignReview: 'Pausing…',
+  resumeDesignReview: 'Resume Review–Fix'
 }

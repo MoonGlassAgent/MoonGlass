@@ -45,7 +45,15 @@ export const board = {
     colNote: '备注',
     unknownModel: '未登记',
     durationMinutes: '{minutes} 分 {seconds} 秒',
-    durationSeconds: '{seconds} 秒'
+    durationSeconds: '{seconds} 秒',
+    session: '会话：{name}',
+    scenarios: '场景：{ids}'
+  },
+  changeKind: {
+    rtl: '修改类型：RTL 修改',
+    'non-rtl': '修改类型：非 RTL 修改',
+    mixed: '修改类型：混合修改',
+    none: '修改类型：无文件变化'
   },
   pendingHuman: '待人工处置',
   loading: '加载中…',

@@ -6,7 +6,7 @@
 
 import { Link } from '@tanstack/react-router'
 import { BellRing, Folder, FolderInput, Pencil, Trash2 } from 'lucide-react'
-import { PHASE_ORDER, type ChipProject, type ProjectSessionActivity } from '@shared/types'
+import { PHASE_ORDER, type ChipProject, type ProjectSessionActivity, type SubsystemOverview } from '@shared/types'
 import { phaseLabel, useTranslation } from '../i18n'
 import type { ManagedRunInfo } from '../store/managedStore'
 
@@ -16,18 +16,26 @@ interface ProjectCardProps {
   activity?: ProjectSessionActivity
   /** 一键托管运行状态（running 时优先于会话徽标显示「托管中」） */
   managed?: ManagedRunInfo
+  subsystem?: SubsystemOverview | null
   onDelete?: (id: string) => void
   onMigrate?: (project: ChipProject) => void
   onEdit?: (project: ChipProject) => void
 }
 
-export function ProjectCard({ project, activity, managed, onDelete, onMigrate, onEdit }: ProjectCardProps): React.JSX.Element {
+export function ProjectCard({ project, activity, managed, subsystem, onDelete, onMigrate, onEdit }: ProjectCardProps): React.JSX.Element {
   const { t } = useTranslation()
   const resolvedCount = PHASE_ORDER.filter((p) =>
     ['completed', 'skipped'].includes(project.phases[p].status)
   ).length
   const projectCompleted = project.phases.SYNTH.status === 'completed'
   const progress = Math.round((resolvedCount / PHASE_ORDER.length) * 100)
+  const subsystemSummary = subsystem ? {
+    total: subsystem.modules.length,
+    integrated: subsystem.modules.filter((module) => module.integrationState === 'INTEGRATED').length,
+    running: subsystem.modules.filter((module) => module.developmentState === 'IN_PROGRESS').length,
+    reuse: subsystem.modules.filter((module) => module.sourceKind === 'reuse').length,
+    blocked: subsystem.modules.filter((module) => module.developmentState === 'BLOCKED' || module.dirtyReasons.length > 0).length
+  } : null
 
   return (
     <div className="project-card group relative rounded-lg border border-zinc-200 bg-white p-4 hover:border-zinc-400">
@@ -104,6 +112,12 @@ export function ProjectCard({ project, activity, managed, onDelete, onMigrate, o
         <div className="mb-2 h-1.5 overflow-hidden rounded-full bg-zinc-200">
           <div className="h-full rounded-full bg-emerald-500" style={{ width: `${progress}%` }} />
         </div>
+        {subsystemSummary && (
+          <div className="mb-2 flex items-center gap-2 text-[11px] text-zinc-500">
+            <span className="rounded border border-violet-200 bg-violet-50 px-1.5 py-0.5 font-medium text-violet-700">{t('subsystem.badge')}</span>
+            <span>{t('subsystem.modulesSummary', subsystemSummary)}</span>
+          </div>
+        )}
         <div className="flex justify-between text-xs text-zinc-500">
           <span>{t('projects.progress', { resolved: resolvedCount, total: PHASE_ORDER.length, percent: progress })}</span>
           <span>{t('projects.updatedAt', { time: new Date(project.updatedAt).toLocaleString() })}</span>

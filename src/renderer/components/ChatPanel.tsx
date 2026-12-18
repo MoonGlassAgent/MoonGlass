@@ -144,7 +144,10 @@ function statsTitle(stats: AgentSessionStats): string {
 
 export function SessionTabs({ projectId, onActivate }: { projectId: string; onActivate?: () => void }): React.JSX.Element {
   const { t } = useTranslation()
-  const { sessionInfo, startTask, switchSession, closeSession } = useChatStore()
+  const sessionInfo = useChatStore((s) => s.sessionInfo)
+  const startTask = useChatStore((s) => s.startTask)
+  const switchSession = useChatStore((s) => s.switchSession)
+  const closeSession = useChatStore((s) => s.closeSession)
   const [sessions, setSessions] = useState<SessionInfo[]>([])
   const [showDialog, setShowDialog] = useState(false)
   const [name, setName] = useState('')
@@ -442,19 +445,18 @@ function BatchSessionPeek({ projectId, session, onClose }: { projectId: string; 
 
 export function ChatPanel({ projectId, phase, loopDecisions, onLoopDecision }: ChatPanelProps): React.JSX.Element {
   const { t } = useTranslation()
-  const {
-    sessionInfo,
-    messages,
-    streaming,
-    aborting,
-    ensure,
-    send,
-    abort,
-    setModel,
-    compactSession,
-    finishAndStartTask,
-    restartSessionFresh
-  } = useChatStore()
+  // 原子 selector：流式 delta 只触发 messages 变更时重渲染，其余 store 字段变化不再波及整面板
+  const sessionInfo = useChatStore((s) => s.sessionInfo)
+  const messages = useChatStore((s) => s.messages)
+  const streaming = useChatStore((s) => s.streaming)
+  const aborting = useChatStore((s) => s.aborting)
+  const ensure = useChatStore((s) => s.ensure)
+  const send = useChatStore((s) => s.send)
+  const abort = useChatStore((s) => s.abort)
+  const setModel = useChatStore((s) => s.setModel)
+  const compactSession = useChatStore((s) => s.compactSession)
+  const finishAndStartTask = useChatStore((s) => s.finishAndStartTask)
+  const restartSessionFresh = useChatStore((s) => s.restartSessionFresh)
   const [input, setInput] = useState('')
   /** 输入框高度（px；null = 默认两行）。顶边拖拽自由调节，localStorage 持久化 */
   const [composerHeight, setComposerHeight] = useState<number | null>(() => {

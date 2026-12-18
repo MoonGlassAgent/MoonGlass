@@ -669,6 +669,10 @@ export interface VerifBatchRunResult {
   /** 熔断原因（watchdog / diagnostic-control 无进展 / 证据缺失 / 会话异常）；no-evidence 时为 null */
   circuitBreaker: string | null
   errorMessage: string | null
+  /** 本会话累计 Token；查询失败时为 0，并由 tokenStatsComplete=false 明示统计缺口 */
+  tokensUsed: number
+  /** settle 后、dispose 前是否成功取得完整会话用量 */
+  tokenStatsComplete: boolean
   /** 批次会话 JSONL 的归档文件路径；延迟归档下仅当该批次超出保留窗口被真正归档时才有值 */
   archivedTo: string | null
   /** 批次会话 JSONL 保留在会话目录中供只读回看（archivedTo 为 null 且会话文件存在时为 true） */
@@ -681,6 +685,10 @@ export interface VerifBatchLoopResult {
   /** exhausted=队列耗尽正常结束；circuit-break=批次熔断停止后续批次；max-batches=达到批次上限；error=编排异常；user-stop=用户停止托管 */
   stoppedBy: 'exhausted' | 'circuit-break' | 'max-batches' | 'error' | 'user-stop'
   message: string
+  /** 本循环全部批次及等待期间修复会话的累计 Token */
+  tokensUsed: number
+  /** 所有子会话均已结算且成功采集用量；存在查询失败或仍在运行的子会话时为 false */
+  tokenStatsComplete: boolean
 }
 
 // ==================== 验证运行循环（VERIF-RUN-LOOP 批 2，设计文档 §4/§6/§9.1） ====================
@@ -700,7 +708,7 @@ export type VerifRunLoopState =
   | 'stopped'
 
 /** 波段（waveProgress 首个 in-progress 条目；无则 null） */
-export type VerifRunWave = 'W0' | 'W1' | 'W2' | 'W3'
+export type VerifRunWave = 'W0' | 'W-UT' | 'W-IT' | 'W1' | 'W2' | 'W3'
 
 /** 当前拍已派发的动作（无则 null） */
 export interface VerifRunLoopCurrent {

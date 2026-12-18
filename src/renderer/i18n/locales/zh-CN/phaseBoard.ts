@@ -21,7 +21,12 @@ export const phaseBoard = {
   projectCompleted: '项目已完成',
   gateBlocked: '门禁未通过，已阻止推进。修复后请重试；也可再次点击“推进”按钮并确认强制推进。',
   gateForced: '门禁未完全通过，已由用户确认强制推进；以下问题保留为遗留事项（红色感叹号）。',
-  gateAllowed: '已允许推进，以下问题已记录为遗留事项。'
+  gateAllowed: '已允许推进，以下问题已记录为遗留事项。',
+  dispatchDesignReview: '派发设计审查',
+  acceptDesignReview: '接受审查意见并修改',
+  pauseDesignReview: '暂停 Review–Fix',
+  pausingDesignReview: '正在暂停…',
+  resumeDesignReview: '继续 Review–Fix'
 }
 
 export type PhaseBoardMessages = typeof phaseBoard

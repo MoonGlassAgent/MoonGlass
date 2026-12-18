@@ -37,6 +37,9 @@ import type {
 } from './types/moonglass'
 import type { OpenProcessLibrary, ProcessLibraryRecord } from './types/moonglass'
 import type { DesignDatabase } from '@moonglass/design-browser-engine'
+import type { ProjectModelPolicy } from './model-policy'
+import type { ConfigureSubsystemModuleSourceInput, ModuleUnit, SubsystemDevelopmentRunResult, SubsystemContractChangeInput, SubsystemOverview, SubsystemSignoffResult, SubsystemPpaResult, IntegrationFlowResult } from './types/subsystem'
+import type { PiChatEventPayload, PiChatSessionSummary, PiChatStateSnapshot } from './pi-chat'
 
 export const IPC = {
   Ui: {
@@ -53,8 +56,12 @@ export const IPC = {
     Update: 'project:update',
     Delete: 'project:delete',
     Migrate: 'project:migrate',
+    Dashboard: 'project:dashboard',
     GenerateDashboard: 'project:generate-dashboard',
-    ReconcileArtifacts: 'project:reconcile-artifacts'
+    GetModelPolicy: 'project:get-model-policy',
+    SaveModelPolicy: 'project:save-model-policy',
+    ReconcileArtifacts: 'project:reconcile-artifacts',
+    Changed: 'project:changed'
   },
   Phase: {
     Advance: 'phase:advance',
@@ -121,7 +128,38 @@ export const IPC = {
     /** 循环决策层（批 3，§3.3）：工程师对挂起决策给出批准/否决；决策账本 verification/results/decision-ledger.json */
     DecideVerifRunDecision: 'agent:decide-verif-run-decision',
     /** 模块级轻量 UT（MODULE-UT）：发起指定模块的独立 UT 会话；锁账本 verification/results/ut-sessions.json */
-    StartModuleUt: 'agent:start-module-ut'
+    StartModuleUt: 'agent:start-module-ut',
+    RunSubsystemModuleDevelopment: 'agent:run-subsystem-module-development',
+    GetSubsystemOverview: 'agent:get-subsystem-overview',
+    IntegrateSubsystemModule: 'agent:integrate-subsystem-module',
+    ApplySubsystemContractChange: 'agent:apply-subsystem-contract-change',
+    ResolveSubsystemContractChange: 'agent:resolve-subsystem-contract-change',
+    RunSubsystemSignoff: 'agent:run-subsystem-signoff',
+    RunSubsystemPpa: 'agent:run-subsystem-ppa',
+    ConfigureSubsystemModuleSource: 'agent:configure-subsystem-module-source',
+    OpenSubsystemModuleSession: 'agent:open-subsystem-module-session',
+    DispatchDesignReview: 'agent:dispatch-design-review',
+    AcceptDesignReview: 'agent:accept-design-review',
+    PauseDesignReview: 'agent:pause-design-review',
+    ResumeDesignReview: 'agent:resume-design-review',
+    GetDesignReviewControl: 'agent:get-design-review-control'
+  },
+  PiChat: {
+    GetState: 'pi-chat:get-state',
+    CreateSession: 'pi-chat:create-session',
+    SelectSession: 'pi-chat:select-session',
+    RenameSession: 'pi-chat:rename-session',
+    SetCwd: 'pi-chat:set-cwd',
+    ChooseDirectory: 'pi-chat:choose-directory',
+    OpenDirectory: 'pi-chat:open-directory',
+    DeleteSession: 'pi-chat:delete-session',
+    GetMessages: 'pi-chat:get-messages',
+    GetStats: 'pi-chat:get-stats',
+    Prompt: 'pi-chat:prompt',
+    Abort: 'pi-chat:abort',
+    SetModel: 'pi-chat:set-model',
+    Compact: 'pi-chat:compact',
+    Event: 'pi-chat:event'
   },
   Fs: {
     Tree: 'fs:tree',
@@ -136,7 +174,12 @@ export const IPC = {
     WatchVerification: 'fs:watch-verification',
     UnwatchVerification: 'fs:unwatch-verification',
     /** 主进程 → 渲染进程推送：verification/ 下 JSON 产物发生变化（send，非 invoke） */
-    VerificationChanged: 'verification:changed'
+    VerificationChanged: 'verification:changed',
+    /** 订阅/退订工作区单文件监视（引用计数；监听父目录，兼容原子写 rename） */
+    WatchFile: 'fs:watch-file',
+    UnwatchFile: 'fs:unwatch-file',
+    /** 主进程 → 渲染进程推送：被监视的工作区文件发生变化（send，非 invoke） */
+    FileChanged: 'fs:file-changed'
   },
   Coverage: {
     Detail: 'coverage:detail'
@@ -197,6 +240,12 @@ export interface BoardAttempt {
   settledAt?: string
   /** 一句话判定理由（FAIL 指纹/no-evidence 原因等） */
   note?: string
+  /** 实际执行会话与证据引用（账本未登记时缺省） */
+  sessionName?: string
+  evidenceRefs?: string[]
+  scenarioIds?: string[]
+  /** 修复修改类型：RTL / 非 RTL / 混合 / 无文件变化 */
+  changeKind?: 'rtl' | 'non-rtl' | 'mixed' | 'none'
 }
 
 /** 看板任务卡（稳定 id：batch-N / RC-* / DEC-* / review-<type>-<round> / ut-<module> / run-loop） */
@@ -223,6 +272,61 @@ export interface BoardModel {
   updatedAt: string
 }
 
+export type DesignReviewType = 'arch-consistency' | 'rtl-semantic'
+export type DesignReviewControlStatus = 'idle' | 'running' | 'pausing' | 'paused'
+
+/** ARCH/RTL Review–Fix 的持久化控制状态；恢复只使用 sourceSessionFile 对应的原实现会话。 */
+export interface DesignReviewControlState {
+  type: DesignReviewType
+  status: DesignReviewControlStatus
+  stage: 'review' | 'fix'
+  round: number
+  scope: string
+  sourceSessionFile: string
+  sourceSessionName: string
+  sourceModel: { providerId: string; modelId: string } | null
+  updatedAt: string
+  message?: string
+}
+
+export interface ProjectDashboardOverview {
+  generatedAt: string
+  project: {
+    id: string
+    name: string
+    description: string
+    workspaceDir: string
+    currentPhase: Phase
+    completed: boolean
+    resolvedPhases: number
+    totalPhases: number
+  }
+  specs: Array<{ id: 'process' | 'frequency' | 'area' | 'power' | 'edaToolchain'; value: string }>
+  rtl: { fileCount: number; moduleCount: number; lineCount: number; moduleNames: string[] }
+  verification: {
+    resultCount: number
+    passedCount: number
+    failedCount: number
+    waveformCount: number
+    lineCoverage?: number
+    branchCoverage?: number
+    toggleCoverage?: number
+    functionalCoverage?: number
+    runs: Array<{ path: string; passed: boolean; tests: string; simulator: string }>
+  }
+  gates: Array<{
+    phase: Phase
+    status: string
+    reviewStatus: 'passed' | 'pending' | 'pending-review' | 'not-evaluated'
+    results: GateCheckResult[]
+    deliverables: string[]
+  }>
+  synthesis: { top: string; cells: string; area: string; delay: string; slack: string; report: string }
+  documents: { documentCount: number; reportCount: number; mainDocuments: string[]; reportFiles: string[] }
+  risks: { failedGateCount: number; changeNotices: string[]; skippedPhases: Phase[] }
+  conclusion: { ready: boolean; text: string }
+}
+
 /** preload 暴露给渲染进程的 API 形状 */
 export interface MoonGlassApi {
   ui: {
@@ -241,9 +345,14 @@ export interface MoonGlassApi {
     update(id: string, patch: Partial<Pick<ChipProject, 'name' | 'description'>>): Promise<ChipProject | null>
     delete(id: string): Promise<boolean>
     migrate(id: string, destinationPath: string): Promise<ProjectMigrationResult>
+    dashboard(id: string): Promise<ProjectDashboardOverview>
+    getModelPolicy(id: string): Promise<ProjectModelPolicy>
+    saveModelPolicy(id: string, policy: ProjectModelPolicy): Promise<ProjectModelPolicy>
     generateDashboard(id: string): Promise<{ path: string; generatedAt: string; opened: boolean }>
     /** 阶段产物漂移对账：返回记录已完成但产物已全部从磁盘消失的阶段清单 */
     reconcileArtifacts(projectId: string): Promise<ArtifactDriftEntry[]>
+    /** 项目记录变更推送（save 落库时触发，含工作区文件变更驱动的阶段对账）；返回退订函数 */
+    onChanged(cb: (payload: { projectId: string }) => void): () => void
   }
   phase: {
     /** 推进阶段（先跑门禁检查，Error 级失败则阻断并返回未推进的原状态；
@@ -347,8 +456,40 @@ export interface MoonGlassApi {
     /** 模块级轻量 UT（MODULE-UT）：对 rtl/ 指定模块发起独立 UT 会话（probe 隔离，主循环互斥挂起）；
      *  同模块 UT 已在跑 / 模块不存在 / 非 VERIF 阶段 / 无可用 provider 时 reject */
     startModuleUt(projectId: string, moduleName: string): Promise<{ utId: string }>
+    /** 复杂子系统：按契约/Stub 就绪度并行派发模块开发，实际合入仍走串行基线队列 */
+    runSubsystemModuleDevelopment(projectId: string, options?: { moduleIds?: string[]; maxParallel?: number; detach?: boolean }): Promise<SubsystemDevelopmentRunResult>
+    getSubsystemOverview(projectId: string): Promise<SubsystemOverview | null>
+    integrateSubsystemModule(projectId: string, input: { moduleId: string; implVersion?: string; topRevision?: string; mode?: 'model' | 'real' }): Promise<IntegrationFlowResult>
+    applySubsystemContractChange(projectId: string, input: SubsystemContractChangeInput): Promise<{ baselineId: string; affectedModuleIds: string[]; affectedCheckIds: string[] }>
+    resolveSubsystemContractChange(projectId: string, input: { crId: string; baselineId: string }): Promise<IntegrationFlowResult>
+    runSubsystemSignoff(projectId: string): Promise<SubsystemSignoffResult>
+    runSubsystemPpa(projectId: string, input?: { moduleIds?: string[]; sdcFile?: string; targetLibrary?: string }): Promise<SubsystemPpaResult>
+    configureSubsystemModuleSource(projectId: string, input: ConfigureSubsystemModuleSourceInput): Promise<ModuleUnit>
+    openSubsystemModuleSession(projectId: string, moduleId: string): Promise<{ sessionName: string }>
+    dispatchDesignReview(projectId: string, type: DesignReviewType): Promise<DesignReviewControlState>
+    acceptDesignReview(projectId: string, type: DesignReviewType): Promise<DesignReviewControlState>
+    pauseDesignReview(projectId: string, type: DesignReviewType): Promise<DesignReviewControlState>
+    resumeDesignReview(projectId: string, type: DesignReviewType): Promise<DesignReviewControlState>
+    getDesignReviewControl(projectId: string, type: DesignReviewType): Promise<DesignReviewControlState>
     /** 订阅流式事件，返回退订函数 */
     onEvent(cb: (payload: AgentEventPayload) => void): () => void
+  }
+  piChat: {
+    getState(): Promise<PiChatStateSnapshot>
+    createSession(input?: { title?: string; cwd?: string }): Promise<PiChatSessionSummary>
+    selectSession(sessionId: string): Promise<PiChatStateSnapshot>
+    renameSession(sessionId: string, title: string): Promise<PiChatSessionSummary>
+    setCwd(sessionId: string, cwd: string): Promise<PiChatSessionSummary>
+    chooseDirectory(): Promise<string | null>
+    openDirectory(cwd: string): Promise<boolean>
+    deleteSession(sessionId: string): Promise<PiChatStateSnapshot>
+    getMessages(sessionId: string): Promise<AgentUiMessage[]>
+    getStats(sessionId: string): Promise<AgentSessionStats | null>
+    prompt(sessionId: string, text: string, images?: ImageAttachment[]): Promise<void>
+    abort(sessionId: string): Promise<void>
+    setModel(sessionId: string, providerId: string, modelId: string): Promise<PiChatSessionSummary>
+    compact(sessionId: string): Promise<AgentSessionStats | null>
+    onEvent(cb: (payload: PiChatEventPayload) => void): () => void
   }
   fs: {
     /** 项目工作目录的文件树 */
@@ -375,6 +516,12 @@ export interface MoonGlassApi {
     unwatchVerification(projectId: string): Promise<void>
     /** 订阅 verification/ 变更推送，返回退订函数 */
     onVerificationChanged(cb: (payload: { projectId: string }) => void): () => void
+    /** 开始监视工作区内单个文件（幂等、引用计数）；文件变化时推送 FileChanged */
+    watchFile(projectId: string, relPath: string): Promise<void>
+    /** 退订单文件监视（引用计数归零才真正关闭 watcher） */
+    unwatchFile(projectId: string, relPath: string): Promise<void>
+    /** 订阅单文件变更推送，返回退订函数 */
+    onFileChanged(cb: (payload: { projectId: string; relPath: string }) => void): () => void
   }
   coverage: {
     /** 读取 verification/results/<scenario>/ 下的 Verilator 覆盖率明细（优先缓存，回退解析 coverage.dat） */

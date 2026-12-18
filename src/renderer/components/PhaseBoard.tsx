@@ -14,6 +14,7 @@ import {
   type PhaseStatus
 } from '@shared/types'
 import { RotateCcw, Trash2 } from 'lucide-react'
+import type { DesignReviewControlState, DesignReviewType } from '@shared/ipc-contract'
 import { useTranslation, phaseLabel } from '../i18n'
 
 const STATUS_STYLES: Record<PhaseStatus, string> = {
@@ -53,6 +54,12 @@ interface PhaseBoardProps {
   backgroundRunningPhases?: Phase[]
   /** 最近一次推进尝试的门禁结果（含被阻断的情况） */
   gate?: GatePanelData | null
+  designReviewControl?: DesignReviewControlState | null
+  designReviewBusy?: boolean
+  onDispatchDesignReview?: (type: DesignReviewType) => void
+  onAcceptDesignReview?: (type: DesignReviewType) => void
+  onPauseDesignReview?: (type: DesignReviewType) => void
+  onResumeDesignReview?: (type: DesignReviewType) => void
 }
 
 export function PhaseBoard({
@@ -66,12 +73,20 @@ export function PhaseBoard({
   onRespondChange,
   onResetPhase,
   backgroundRunningPhases,
-  gate
+  gate,
+  designReviewControl,
+  designReviewBusy = false,
+  onDispatchDesignReview,
+  onAcceptDesignReview,
+  onPauseDesignReview,
+  onResumeDesignReview
 }: PhaseBoardProps): React.JSX.Element {
   const { t } = useTranslation()
   const currentIdx = PHASE_ORDER.indexOf(project.currentPhase)
   const nextPhase = PHASE_ORDER[currentIdx + 1] as Phase | undefined
   const prevPhase = PHASE_ORDER[currentIdx - 1] as Phase | undefined
+  const designReviewType: DesignReviewType | null = project.currentPhase === 'ARCH' ? 'arch-consistency' : project.currentPhase === 'RTL' ? 'rtl-semantic' : null
+  const designReviewRunning = designReviewControl?.status === 'running' || designReviewControl?.status === 'pausing'
 
   return (
     <div className="relative z-40 flex flex-col gap-2">
@@ -174,7 +189,47 @@ export function PhaseBoard({
         })}
       </div>
 
-      <div className="flex gap-2 text-xs">
+      <div className="flex flex-wrap gap-2 text-xs">
+        {designReviewType && onDispatchDesignReview && (
+          <button
+            type="button"
+            disabled={designReviewBusy || designReviewRunning}
+            onClick={() => onDispatchDesignReview(designReviewType)}
+            className="rounded border border-violet-300 bg-violet-100 px-2 py-1 font-medium text-violet-800 hover:bg-violet-200 disabled:opacity-50"
+          >
+            {t('phaseBoard.dispatchDesignReview')}
+          </button>
+        )}
+        {designReviewType && onAcceptDesignReview && (
+          <button
+            type="button"
+            disabled={designReviewBusy || designReviewRunning}
+            onClick={() => onAcceptDesignReview(designReviewType)}
+            className="rounded border border-blue-300 bg-blue-100 px-2 py-1 font-medium text-blue-800 hover:bg-blue-200 disabled:opacity-50"
+          >
+            {t('phaseBoard.acceptDesignReview')}
+          </button>
+        )}
+        {designReviewType && designReviewControl?.status === 'paused' && onResumeDesignReview && (
+          <button
+            type="button"
+            disabled={designReviewBusy}
+            onClick={() => onResumeDesignReview(designReviewType)}
+            className="rounded border border-emerald-300 bg-emerald-100 px-2 py-1 font-medium text-emerald-800 hover:bg-emerald-200 disabled:opacity-50"
+          >
+            {t('phaseBoard.resumeDesignReview')}
+          </button>
+        )}
+        {designReviewType && designReviewRunning && onPauseDesignReview && (
+          <button
+            type="button"
+            disabled={designReviewBusy || designReviewControl?.status === 'pausing'}
+            onClick={() => onPauseDesignReview(designReviewType)}
+            className="rounded border border-amber-300 bg-amber-100 px-2 py-1 font-medium text-amber-800 hover:bg-amber-200 disabled:opacity-50"
+          >
+            {designReviewControl?.status === 'pausing' ? t('phaseBoard.pausingDesignReview') : t('phaseBoard.pauseDesignReview')}
+          </button>
+        )}
         {nextPhase && onAdvance && (
           <button
             onClick={() => onAdvance(nextPhase)}

@@ -7,6 +7,8 @@ export const sidebar: SidebarMessages = {
   scripts: 'Scripts',
   knowledge: 'Knowledge',
   settings: 'Settings',
+  piChat: 'Developer',
+  piChatRunning: 'A developer session is running',
   information: 'About',
   tagline: 'ASIC Design Agent',
   themePopoverTitle: 'Appearance & Accent',

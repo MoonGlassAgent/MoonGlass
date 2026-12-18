@@ -54,7 +54,31 @@ export const projects = {
   pendingActionsTooltip: '待你处理：\n{titles}',
   // 上轮被应用退出中断（会话历史保留，续跑只需在原会话继续输入）
   sessionInterrupted: '上轮中断 · 可继续输入',
-  sessionInterruptedTooltip: '上轮退出时中断的会话：{sessions}；历史已保留，继续输入即可续跑'
+  sessionInterruptedTooltip: '上轮退出时中断的会话：{sessions}；历史已保留，继续输入即可续跑',
+  modelPolicy: {
+    title: '项目角色模型',
+    hint: '默认沿用会话当前模型；统一模型作为项目默认，角色覆盖仅用于对应子任务。失效配置会沿继承链回退。',
+    unified: '项目统一模型（可选）',
+    inheritSession: '跟随会话当前选择 / 首个可用模型',
+    inheritUnified: '继承统一模型',
+    roles: {
+      REQ_SPEC: '需求与规格',
+      ARCH: '架构设计',
+      RTL: 'RTL 实现',
+      VERIF: '验证主会话',
+      QA: '质量检查',
+      SYNTH: '逻辑综合',
+      ARCH_REVIEW: 'ARCH 独立审查',
+      RTL_REVIEW: 'RTL 独立审查',
+      VERIF_PLANNING: '验证规划',
+      VERIF_W1: 'W1 基础功能',
+      VERIF_W2: 'W2 增补验证',
+      VERIF_W3: 'W3 签核',
+      VERIF_DIAGNOSTIC: '验证诊断',
+      RTL_FIX: 'RTL 修复',
+      MODULE_UT: '模块 UT'
+    }
+  }
 }
 
 export type ProjectsMessages = typeof projects

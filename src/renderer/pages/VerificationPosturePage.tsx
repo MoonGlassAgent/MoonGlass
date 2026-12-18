@@ -19,6 +19,7 @@ import {
   type UtEscalationTimelineEvent
 } from '../components/verif-run'
 import { useVerificationChanged } from '../hooks/useVerificationChanged'
+import { SubsystemEvidencePanel } from '../components/SubsystemEvidencePanel'
 
 interface RiskMarker { id: string; taxonomyId?: string; title: string; riskStatement?: string; rationale?: string; failureModes?: string[]; observableEffects?: string[]; object: string; features: string[]; structuralComplexity: number; interaction: number; riskScore: number; confidence: string; source: { file: string; line?: number } }
 interface SpecGap { id: string; category: string; title: string; description?: string; impact: string; action: string; confidence: string; requirementIds: string[]; rtlObjects: string[]; sources?: Array<{ file: string; line?: number }> }
@@ -518,6 +519,7 @@ export function VerificationPosturePage(): React.JSX.Element {
   const [runStatus, setRunStatus] = useState<VerificationRunStatus | null>(null)
   const [scenarioRows, setScenarioRows] = useState<PanoramaScenario[]>([])
   const [loading, setLoading] = useState(true)
+  const [layer, setLayer] = useState<'module' | 'interaction' | 'top'>('top')
   const [error, setError] = useState('')
   const [runningAction, setRunningAction] = useState<string | null>(null)
   const [actionMessage, setActionMessage] = useState('')
@@ -533,17 +535,41 @@ export function VerificationPosturePage(): React.JSX.Element {
     if (loadingRef.current) { pendingReloadRef.current = true; return }
     loadingRef.current = true
     setLoading(true); setError('')
-    // 操作级验证状态独立加载，不因 AIGV 态势缺失而失败
+    // 全部独立数据源并发加载（原实现 8 次串行 await，页面要经历 7-8 次连续刷新等待）：
+    // 操作级状态 / 用例全景 / 项目记录 / 四份账本同时发起，主快照的重试链在下方独立推进
+    const runStatusTask = (async () => {
+      try { setRunStatus(await window.moonglass.fs.verificationStatus(projectId)) } catch { setRunStatus(null) }
+    })()
+    const scenarioTask = (async () => {
+      try {
+        const registry = await window.moonglass.fs.readJson(projectId, 'verification/intelligence/scenario-registry.json') as { scenarios?: PanoramaScenario[] } | null
+        setScenarioRows(Array.isArray(registry?.scenarios) ? registry.scenarios : [])
+      } catch { setScenarioRows([]) }
+    })()
+    const risksTask = (async () => {
+      try {
+        const riskFile = await window.moonglass.fs.readJson(projectId, 'verification/intelligence/risk-register.json') as { risks?: RiskMarker[] } | null
+        setRisks(riskFile?.risks ?? [])
+      } catch { setRisks([]) }
+    })()
+    const diagnosticTask = (async () => {
+      try {
+        // 诊断账本归一化为时间线视图（方案 C 批 3）：缺字段/坏类型按无账本处理
+        setDiagnostic(normalizeDiagnosticControl(await window.moonglass.fs.readJson(projectId, 'verification/results/diagnostic-control.json')))
+      } catch { setDiagnostic(null) }
+    })()
+    const fixOutcomesTask = (async () => {
+      try {
+        setFixOutcomes(normalizeRtlFixOutcomes(await window.moonglass.fs.readJson(projectId, 'verification/results/rtl-fix-outcomes.json')))
+      } catch { setFixOutcomes(null) }
+    })()
+    const rootCausesTask = (async () => {
+      try {
+        setRootCauses(normalizeRootCauseRecords(await window.moonglass.fs.readJson(projectId, 'verification/results/root-causes.json')))
+      } catch { setRootCauses(null) }
+    })()
     try {
-      setRunStatus(await window.moonglass.fs.verificationStatus(projectId))
-    } catch { setRunStatus(null) }
-    // 用例全景的场景数据源：posture 精简快照不含 scenarios，单独读 scenario-registry.json
-    try {
-      const registry = await window.moonglass.fs.readJson(projectId, 'verification/intelligence/scenario-registry.json') as { scenarios?: PanoramaScenario[] } | null
-      setScenarioRows(Array.isArray(registry?.scenarios) ? registry.scenarios : [])
-    } catch { setScenarioRows([]) }
-    try {
-      const current = await window.moonglass.project.get(projectId)
+      const [current] = await Promise.all([window.moonglass.project.get(projectId), runStatusTask, scenarioTask, risksTask, diagnosticTask, fixOutcomesTask, rootCausesTask])
       setProject(current)
       let parsed: Partial<VerificationState> | null = null
       let parseError: unknown
@@ -566,22 +592,6 @@ export function VerificationPosturePage(): React.JSX.Element {
         criticalOpen: parsed.criticalOpen ?? [], verificationIntents: parsed.verificationIntents ?? [], specGaps: parsed.specGaps ?? [], coverageHoles: parsed.coverageHoles ?? [],
         regressions: parsed.regressions ?? [], formalResults: parsed.formalResults ?? [], closureAssessment: parsed.closureAssessment, verificationSpace: parsed.verificationSpace, explorationRound: parsed.explorationRound, explorationHistory: parsed.explorationHistory, multiOracle: parsed.multiOracle, mutationAssessment: parsed.mutationAssessment, residualRiskRegister: parsed.residualRiskRegister, signoffPackage: parsed.signoffPackage, moduleVerificationStrategy: parsed.moduleVerificationStrategy, utEscalations: Array.isArray(parsed.utEscalations) ? parsed.utEscalations : [], configCoverage: normalizeConfigCoverage(parsed.configCoverage), structuralSummary: parsed.structuralSummary, analyzer: parsed.analyzer, waveProgress: parsed.waveProgress, executionClusters: parsed.executionClusters, executionPlan: parsed.executionPlan, specMapping: parsed.specMapping
       })
-      try {
-        const riskFile = await window.moonglass.fs.readJson(projectId, 'verification/intelligence/risk-register.json') as { risks?: RiskMarker[] } | null
-        setRisks(riskFile?.risks ?? [])
-      } catch { setRisks([]) }
-      try {
-        // 诊断账本归一化为时间线视图（方案 C 批 3）：缺字段/坏类型按无账本处理
-        setDiagnostic(normalizeDiagnosticControl(await window.moonglass.fs.readJson(projectId, 'verification/results/diagnostic-control.json')))
-      } catch { setDiagnostic(null) }
-      // RTL 修复判定账本（L0“修复未收敛”待办与 L1 根因链修复徽标共用，同一次加载归一化）
-      try {
-        setFixOutcomes(normalizeRtlFixOutcomes(await window.moonglass.fs.readJson(projectId, 'verification/results/rtl-fix-outcomes.json')))
-      } catch { setFixOutcomes(null) }
-      // 根因链（方案 C 批 3 §4.2）：与修复判定账本同一次加载读取，不重复读文件
-      try {
-        setRootCauses(normalizeRootCauseRecords(await window.moonglass.fs.readJson(projectId, 'verification/results/root-causes.json')))
-      } catch { setRootCauses(null) }
     } catch (caught) {
       setState(null); setRisks([]); setDiagnostic(null); setFixOutcomes(null); setRootCauses(null); setScenarioRows([])
       setError(caught instanceof Error ? caught.message : String(caught))
@@ -819,6 +829,12 @@ export function VerificationPosturePage(): React.JSX.Element {
     </header>
 
     <main className="min-h-0 flex-1 overflow-auto">
+    <div className="flex gap-1 border-b border-zinc-200 bg-white px-5 py-2">
+      {(['module', 'interaction', 'top'] as const).map((item) => <button key={item} onClick={() => setLayer(item)} className={`rounded px-3 py-1 text-xs ${layer === item ? 'bg-violet-600 text-white' : 'text-zinc-600 hover:bg-zinc-100'}`}>
+        {t(item === 'module' ? 'subsystem.moduleUtMatrix' : item === 'interaction' ? 'subsystem.interactionIt' : 'subsystem.topSignoff')}
+      </button>)}
+    </div>
+    {layer !== 'top' ? <SubsystemEvidencePanel projectId={projectId} scope={layer} /> : <>
     {state && <section className="border-b border-zinc-200 bg-white p-5">
         <div className="space-y-3 rounded border border-zinc-200 bg-zinc-50/60 p-4">
           <p className="text-base font-semibold text-zinc-900">{l0Headline}</p>
@@ -979,6 +995,7 @@ export function VerificationPosturePage(): React.JSX.Element {
       <CoverageDetailPanel projectId={projectId} regressions={state.regressions} />
 
       <footer className="flex items-center gap-5 border-t border-zinc-200 bg-zinc-100 px-5 py-2 text-[10px] text-zinc-500"><span>{t('verification.footer.generatedAt')}{new Date(state.generatedAt).toLocaleString()}</span><span>{t('verification.footer.analyzer')}{state.analyzer?.engine ?? t('verification.footer.analyzerUnknown')} {state.analyzer?.version ?? ''}</span><span>FSM {state.structuralSummary?.fsm ?? 0}</span><span>CFG {state.structuralSummary?.cfgNodes ?? 0}</span><span>COI {state.structuralSummary?.cones ?? 0}</span>{state.signoffPackage && <span className="font-mono text-emerald-700">{state.signoffPackage.packageId}</span>}{state.verificationIntents.length === 0 && <span className="text-amber-600">{t('verification.footer.legacyModel')}</span>}</footer>
+    </>}
     </>}
     </main>
   </div>

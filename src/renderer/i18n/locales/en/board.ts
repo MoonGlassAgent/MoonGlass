@@ -45,7 +45,15 @@ export const board: BoardMessages = {
     colNote: 'Note',
     unknownModel: 'Unregistered',
     durationMinutes: '{minutes}m {seconds}s',
-    durationSeconds: '{seconds}s'
+    durationSeconds: '{seconds}s',
+    session: 'Session: {name}',
+    scenarios: 'Scenarios: {ids}'
+  },
+  changeKind: {
+    rtl: 'Change type: RTL',
+    'non-rtl': 'Change type: non-RTL',
+    mixed: 'Change type: mixed',
+    none: 'Change type: no file changes'
   },
   pendingHuman: 'Pending human action',
   loading: 'Loading…',

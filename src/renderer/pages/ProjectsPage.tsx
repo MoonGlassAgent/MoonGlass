@@ -4,8 +4,10 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Cpu, FolderOpen, Plus, ScanSearch } from 'lucide-react'
-import { PHASE_ORDER, type ChipProject, type Phase, type ProjectImportAssessment, type ProjectSessionActivity } from '@shared/types'
+import { PHASE_ORDER, type ChipProject, type LlmProviderConfig, type Phase, type ProjectImportAssessment, type ProjectSessionActivity, type SubsystemOverview } from '@shared/types'
+import type { ProjectModelPolicy } from '@shared/model-policy'
 import { ProjectCard } from '../components/ProjectCard'
+import { ProjectModelPolicyEditor } from '../components/ProjectModelPolicyEditor'
 import { phaseLabel, useTranslation } from '../i18n'
 import { useAppStore } from '../store/appStore'
 import { useManagedStore } from '../store/managedStore'
@@ -43,7 +45,10 @@ export function ProjectsPage(): React.JSX.Element {
   const [editName, setEditName] = useState('')
   const [editDescription, setEditDescription] = useState('')
   const [editError, setEditError] = useState('')
+  const [editPolicy, setEditPolicy] = useState<ProjectModelPolicy>({ version: 1, unifiedModel: null, roles: {} })
+  const [llmProviders, setLlmProviders] = useState<LlmProviderConfig[]>([])
   const [sessionActivity, setSessionActivity] = useState<Record<string, ProjectSessionActivity>>({})
+  const [subsystemByProject, setSubsystemByProject] = useState<Record<string, SubsystemOverview | null>>({})
   const managedByProject = useManagedStore((state) => state.byProject)
   /** 用户自定义卡片顺序（localStorage 持久化）；未保存过的项目按创建时间稳定排序追加在后 */
   const [customOrder, setCustomOrder] = useState<string[]>(loadProjectOrder)
@@ -208,6 +213,20 @@ export function ProjectsPage(): React.JSX.Element {
     return () => { cancelled = true; window.clearInterval(timer) }
   }, [])
 
+  useEffect(() => {
+    let cancelled = false
+    const load = async (): Promise<void> => {
+      const entries = await Promise.all(projects.map(async (project) => [
+        project.id,
+        await window.moonglass.agent.getSubsystemOverview(project.id).catch(() => null)
+      ] as const))
+      if (!cancelled) setSubsystemByProject(Object.fromEntries(entries))
+    }
+    void load()
+    const timer = window.setInterval(() => void load(), 5_000)
+    return () => { cancelled = true; window.clearInterval(timer) }
+  }, [projects])
+
   const handleCreate = async (): Promise<void> => {
     if (!name.trim()) return
     setCreateError('')
@@ -273,6 +292,12 @@ export function ProjectsPage(): React.JSX.Element {
     setEditName(project.name)
     setEditDescription(project.description ?? '')
     setEditError('')
+    void Promise.all([window.moonglass.project.getModelPolicy(project.id), window.moonglass.llm.list()])
+      .then(([policy, providers]) => {
+        setEditPolicy(policy)
+        setLlmProviders(providers.filter((provider) => provider.enabled && provider.apiKey.trim() && provider.models.length > 0))
+      })
+      .catch((error) => setEditError(error instanceof Error ? error.message : String(error)))
   }
 
   const saveEdit = async (): Promise<void> => {
@@ -282,6 +307,7 @@ export function ProjectsPage(): React.JSX.Element {
         name: editName.trim(),
         description: editDescription.trim() || undefined
       })
+      await window.moonglass.project.saveModelPolicy(editingProject.id, editPolicy)
       setEditingProject(null)
       await refreshProjects()
     } catch (error) {
@@ -437,13 +463,14 @@ export function ProjectsPage(): React.JSX.Element {
 
       {editingProject && (
         <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/40 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setEditingProject(null) }}>
-          <section role="dialog" aria-modal="true" aria-labelledby="edit-project-title" className="w-full max-w-lg rounded-md border border-zinc-300 bg-white p-5 shadow-xl">
+          <section role="dialog" aria-modal="true" aria-labelledby="edit-project-title" className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-md border border-zinc-300 bg-white p-5 shadow-xl">
             <h2 id="edit-project-title" className="text-base font-semibold text-zinc-900">{t('projects.editTitle')}</h2>
             <label className="mt-4 block text-xs font-medium text-zinc-600">{t('projects.nameLabel')}</label>
             <input autoFocus value={editName} onChange={(event) => setEditName(event.target.value)} className="mt-1 w-full rounded border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500" />
             <label className="mt-3 block text-xs font-medium text-zinc-600">{t('projects.descriptionLabel')}</label>
             <textarea value={editDescription} onChange={(event) => setEditDescription(event.target.value)} rows={5} placeholder={t('projects.editDescriptionPlaceholder')} className="mt-1 w-full resize-y rounded border border-zinc-300 bg-white px-3 py-2 text-sm leading-6 outline-none focus:border-blue-500" />
             <p className="mt-2 text-xs text-zinc-500">{t('projects.editHint')}</p>
+            <ProjectModelPolicyEditor policy={editPolicy} providers={llmProviders} onChange={setEditPolicy} />
             {editError && <p className="mt-2 text-xs text-red-600">{editError}</p>}
             <div className="mt-5 flex justify-end gap-2">
               <button onClick={() => setEditingProject(null)} className="rounded border border-zinc-300 px-3 py-1.5 text-sm text-zinc-600 hover:bg-zinc-100">{t('common.cancel')}</button>
@@ -489,6 +516,7 @@ export function ProjectsPage(): React.JSX.Element {
                     project={p}
                     activity={sessionActivity[p.id]}
                     managed={managedByProject[p.id]}
+                    subsystem={subsystemByProject[p.id]}
                     onDelete={handleDelete}
                     onMigrate={migratingProjectId ? undefined : handleMigrate}
                     onEdit={beginEdit}

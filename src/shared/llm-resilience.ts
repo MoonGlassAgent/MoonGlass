@@ -41,6 +41,53 @@ export function humanizeLlmError(raw: string): string {
   return raw
 }
 
+export function extractLlmError(event: Record<string, unknown>): string | null {
+  if (event.type === 'message_update') {
+    const delta = (event.assistantMessageEvent ?? {}) as Record<string, unknown>
+    if (delta.type === 'error') return String(delta.errorMessage ?? delta.error ?? 'LLM 请求失败')
+    return null
+  }
+  if (event.type === 'message_end' || event.type === 'turn_end') {
+    const message = (event.message ?? {}) as Record<string, unknown>
+    if (message.role === 'assistant' && message.stopReason === 'error') {
+      return String(message.errorMessage ?? 'LLM 请求失败')
+    }
+  }
+  return null
+}
+
+export function createLlmErrorTracker(): {
+  isTerminal: (event: Record<string, unknown>) => boolean
+  terminalError: () => string | null
+} {
+  let lastError: string | null = null
+  let finalRetryError: string | null = null
+  return {
+    isTerminal(event) {
+      if (event.type === 'message_end') {
+        const message = (event.message ?? {}) as Record<string, unknown>
+        if (message.role === 'assistant') {
+          lastError = message.stopReason === 'error' ? String(message.errorMessage ?? 'LLM 请求失败') : null
+        }
+      } else if (event.type === 'message_update') {
+        const legacy = extractLlmError(event)
+        if (legacy) {
+          lastError = legacy
+          return true
+        }
+      }
+      if (event.type === 'auto_retry_end' && event.success === false) {
+        finalRetryError = String(event.finalError ?? '') || lastError
+        return true
+      }
+      return event.type === 'agent_settled'
+    },
+    terminalError() {
+      return finalRetryError ?? lastError
+    }
+  }
+}
+
 /** 探活所需的最小 client 契约（PiRpcClient 结构兼容，便于注入假实现测试） */
 export interface ProbeClient {
   command<T = unknown>(cmd: Record<string, unknown>, timeoutMs?: number): Promise<T>
