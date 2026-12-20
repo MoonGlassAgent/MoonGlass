@@ -617,5 +617,85 @@ export const verification: VerificationMessages = {
     clausesPassedStale: '{covered}/{total} verified, {remaining} remaining ({stale} previously passed, awaiting regression)',
     waves: '{count} waves: {topics}',
     passed: '{passed}/{total} passed'
+  },
+  /** Verification Posture 2.0 reform: 1 top bar + 3 main views (Plan & Progress / Issues / Blind Spots) + 1 audit drawer */
+  posture: {
+    tabs: {
+      plan: 'Plan & Progress',
+      issues: 'Issues & Triage',
+      blindSpots: 'Coverage & Blind Spots'
+    },
+    cards: {
+      planTitle: 'Plan & Progress',
+      planValue: '{closed}/{total} closed ({percent}%)',
+      planDetail: 'Critical {critical} · Spec clauses {clauses}',
+      issuesTitle: 'Issues & Triage',
+      issuesValue: '{defects} defects · {decisions} pending decisions',
+      issuesClean: 'No open defects right now',
+      issuesDetail: 'Env/TB issues {env} · Pending regression {stale}',
+      blindSpotsTitle: 'Coverage & Blind Spots',
+      blindSpotsValue: '{blocking} high-risk gaps · Mutation {mutation}',
+      blindSpotsDetail: 'Coverage holes {holes} · Config misses {configUncovered}'
+    },
+    freshness: {
+      fresh: 'Fresh evidence · RTL {hash}',
+      stale: 'Stale evidence detected · Re-run recommended',
+      noHash: 'No RTL hash recorded'
+    },
+    audit: {
+      openButton: 'Audit & Raw Evidence',
+      title: 'Audit & Raw Evidence Drawer',
+      subtitle: 'Verification Space snapshot, module strategy, raw sign-off blockers, and 9 legacy metrics — tucked away from the primary decision flow',
+      close: 'Close'
+    },
+    issues: {
+      subtitle: 'Strictly triaged into 4 buckets by root nature: RTL defects, human decisions, TB/tool issues, and fixed-awaiting-regression — never mixing potential risks with actual bugs',
+      bucketDefects: 'Confirmed / Suspected RTL Defects',
+      bucketDefectsDesc: 'Spec violations or failing regressions/formal proofs requiring root-cause fix in RTL',
+      bucketDecisions: 'Needs Human Decision (Spec Conflict / Waiver)',
+      bucketDecisionsDesc: 'Requires engineer judgment in IP behavior terms: fix RTL, clarify spec, or approve waiver',
+      bucketEnv: 'TB / Environment / Tool Issues (Non-RTL)',
+      bucketEnvDesc: 'Tool syntax limits, vacuous assertions, overconstraints, or testbench setup issues',
+      bucketStale: 'Fixed, Awaiting Regression',
+      bucketStaleDesc: 'Recorded RTL fixes not yet re-verified to closure on TOP regression',
+      emptyBucket: 'No items in this bucket',
+      actionInvestigate: 'Investigate',
+      actionDecide: 'Decide',
+      actionRegress: 'Re-run TOP',
+      sourceRegression: 'Regression Fail',
+      sourceFormal: 'Formal Fail',
+      sourceRootCause: 'Confirmed Root Cause',
+      sourceSpecGap: 'Spec Gap',
+      sourceResidual: 'Waiver Pending',
+      sourceOracleConflict: 'Oracle Conflict',
+      sourceToolHole: 'Tool / Constraint Blocked'
+    },
+    blindSpots: {
+      subtitle: '4-dimension anti-false-green radar plus actionable blind-spot clusters wired directly to next steps',
+      radarCode: 'Code Coverage',
+      radarCodeEmpty: 'No regression code coverage collected yet',
+      radarConfig: 'Config Space Coverage',
+      radarConfigEmpty: 'Config space not registered or not collected',
+      radarConfigDetail: 'Coverpoints {cpHit}/{cpTotal} · Crosses {crossHit}/{crossTotal}',
+      radarSpace: 'Spec & Negative Space',
+      radarSpaceEmpty: 'No Verification Space snapshot yet',
+      radarSpaceDetail: 'Candidates {candidates} · Negative {negative} · Exploration {status}',
+      radarAntiCheat: 'Anti-False-Green (Mutation + Oracle)',
+      radarAntiCheatDetail: 'Mutation {mutation} · Weak Oracle {insufficient} · Conflicts {conflicts}',
+      groupStimulus: 'Missing Stimulus (Not Reached)',
+      groupStimulusDesc: 'Target states or boundaries have not been exercised yet; add TOP scenarios',
+      groupStimulusBtn: 'Add Scenarios',
+      groupObservation: 'Missing Check / Weak Oracle',
+      groupObservationDesc: 'Code executed without effective checker/assertion or independent oracle; false-green risk',
+      groupObservationBtn: 'Strengthen Checker',
+      groupBlocked: 'Blocked by Constraint or Tool',
+      groupBlockedDesc: 'Overconstraint, undefined spec, or open-source formal frontend syntax limitation',
+      groupBlockedBtn: 'Fix Constraint / Tool',
+      groupUnreachable: 'Unreachable / Waiver Needed',
+      groupUnreachableDesc: 'Architecturally unreachable or deferred residual risk requiring human sign-off',
+      groupUnreachableBtn: 'Review / Waive',
+      emptyGroup: 'No blind spots in this cluster',
+      blockingBadge: 'Sign-off Blocker'
+    }
   }
 }

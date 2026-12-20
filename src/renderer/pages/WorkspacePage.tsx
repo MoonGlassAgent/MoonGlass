@@ -290,17 +290,13 @@ export function WorkspacePage(): React.JSX.Element {
   // 「验证运行」只在 VERIF 阶段存在：非该阶段隐藏页签，并把选中回退到对话，
   // 避免在其它阶段停留在一个空的验证运行面板上（阶段切换不清空 openFiles 等其它页签）。
   const showVerifRun = project?.currentPhase === 'VERIF'
-  const visibleMainTab = (mainTab === 'verifrun' && !showVerifRun) || (mainTab === 'subsystem' && !subsystemAvailable) ? 'chat' : mainTab
+  const visibleMainTab = mainTab === 'verifrun' && !showVerifRun ? 'chat' : mainTab
   useEffect(() => {
     if (!showVerifRun) setMainTab((tab) => (tab === 'verifrun' ? 'chat' : tab))
   }, [showVerifRun])
   useEffect(() => {
-    setSubsystemAvailable(false)
     setMainTab((tab) => (tab === 'subsystem' ? 'chat' : tab))
   }, [projectId])
-  useEffect(() => {
-    if (!subsystemAvailable) setMainTab((tab) => (tab === 'subsystem' ? 'chat' : tab))
-  }, [subsystemAvailable])
   const [openFiles, setOpenFiles] = useState<OpenFile[]>([])
   const [treeTick, setTreeTick] = useState(0)
   const [verifLog, setVerifLog] = useState<string[]>([])
@@ -1500,18 +1496,16 @@ export function WorkspacePage(): React.JSX.Element {
                   {t('workspace.tabs.verifRun')}
                 </button>
               )}
-              {subsystemAvailable && (
-                <button
-                  type="button"
-                  data-testid="subsystem-tab"
-                  onClick={() => setMainTab('subsystem')}
-                  className={`shrink-0 rounded-t px-3 py-1.5 text-xs ${
-                    visibleMainTab === 'subsystem' ? 'bg-violet-100 font-medium text-violet-800' : 'text-violet-600 hover:text-violet-800'
-                  }`}
-                >
-                  {t('subsystem.console')}
-                </button>
-              )}
+              <button
+                type="button"
+                data-testid="subsystem-tab"
+                onClick={() => setMainTab('subsystem')}
+                className={`shrink-0 rounded-t px-3 py-1.5 text-xs ${
+                  visibleMainTab === 'subsystem' ? 'bg-violet-100 font-medium text-violet-800' : 'text-violet-600 hover:text-violet-800'
+                }`}
+              >
+                {t('subsystem.progressiveTab')}
+              </button>
               {/* 对话组：主页签 + 会话标签共享一个浅底包络容器，明确表示会话隶属于对话视图 */}
               <div className={`flex shrink-0 items-center gap-1 rounded-t-md border border-b-0 px-1.5 py-1 ${
                 mainTab === 'chat' ? 'border-zinc-300 bg-zinc-100' : 'border-zinc-200 bg-zinc-50/70'

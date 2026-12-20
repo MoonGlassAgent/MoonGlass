@@ -14,6 +14,7 @@ import { AppLayout } from './layouts/AppLayout'
 import { ProjectsPage } from './pages/ProjectsPage'
 
 const WorkspacePage = lazyRouteComponent(() => import('./pages/WorkspacePage'), 'WorkspacePage')
+const IntegrationProjectPage = lazyRouteComponent(() => import('./pages/IntegrationProjectPage'), 'IntegrationProjectPage')
 const BoardPage = lazyRouteComponent(() => import('./pages/BoardPage'), 'BoardPage')
 const ProjectDashboardPage = lazyRouteComponent(() => import('./pages/ProjectDashboardPage'), 'ProjectDashboardPage')
 const DesignBrowserPage = lazyRouteComponent(() => import('./pages/DesignBrowserPage'), 'DesignBrowserPage')
@@ -49,6 +50,12 @@ const workspaceRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/workspace/$projectId',
   component: WorkspacePage
+})
+
+const integrationProjectRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/integration/$projectId',
+  component: IntegrationProjectPage
 })
 
 const designBrowserRoute = createRoute({
@@ -121,6 +128,7 @@ const routeTree = rootRoute.addChildren([
   indexRoute,
   projectsRoute,
   workspaceRoute,
+  integrationProjectRoute,
   boardRoute,
   projectDashboardRoute,
   designBrowserRoute,

@@ -29,6 +29,7 @@ export function ProjectsPage(): React.JSX.Element {
   const { t } = useTranslation()
   const { projects, refreshProjects } = useAppStore()
   const [creating, setCreating] = useState(false)
+  const [projectKind, setProjectKind] = useState<'ip' | 'integration'>('ip')
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [workspacePath, setWorkspacePath] = useState('')
@@ -218,7 +219,7 @@ export function ProjectsPage(): React.JSX.Element {
     const load = async (): Promise<void> => {
       const entries = await Promise.all(projects.map(async (project) => [
         project.id,
-        await window.moonglass.agent.getSubsystemOverview(project.id).catch(() => null)
+        project.projectKind === 'integration' ? null : await window.moonglass.agent.getSubsystemOverview(project.id).catch(() => null)
       ] as const))
       if (!cancelled) setSubsystemByProject(Object.fromEntries(entries))
     }
@@ -236,6 +237,7 @@ export function ProjectsPage(): React.JSX.Element {
       await window.moonglass.project.create({
         name: name.trim(),
         description: description.trim() || undefined,
+        projectKind,
         workspacePath: workspacePath.trim() || undefined,
         initialPhase: currentAssessment?.isExistingProject ? initialPhase : undefined
       })

@@ -6,6 +6,7 @@ import { components } from './components.ts'
 import { dashboard } from './dashboard.ts'
 import { designBrowser } from './designBrowser.ts'
 import { information } from './information.ts'
+import { integration } from './integration.ts'
 import { ipLibrary } from './ipLibrary.ts'
 import { knowledge } from './knowledge.ts'
 import { phaseBoard } from './phaseBoard.ts'
@@ -30,6 +31,7 @@ export const en: Messages = {
   dashboard,
   designBrowser,
   information,
+  integration,
   ipLibrary,
   knowledge,
   phaseBoard,

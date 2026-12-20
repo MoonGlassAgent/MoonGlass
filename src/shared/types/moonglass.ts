@@ -103,6 +103,8 @@ export interface ChipProject {
   id: string
   name: string
   description?: string
+  /** 缺省为传统单 IP 项目；integration 使用独立的联邦集成视图。 */
+  projectKind?: import('./federation').ProjectKind
   /** 项目工作目录绝对路径；旧项目缺省时继续使用 MoonGlass 默认 workspace。 */
   workspacePath?: string
   currentPhase: Phase

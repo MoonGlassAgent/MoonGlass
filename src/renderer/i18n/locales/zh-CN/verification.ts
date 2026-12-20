@@ -622,6 +622,86 @@ export const verification = {
     clausesPassedStale: '已验证 {covered}/{total}，剩余 {remaining} 条（其中 {stale} 条曾通过、待回归）',
     waves: '{count} 波：{topics}',
     passed: '{passed}/{total} 通过'
+  },
+  /** 验证态势页 2.0 改革：1 顶栏 + 3 主视图（计划与进度 / 发现问题情况 / 覆盖盲点分析）+ 1 审计抽屉 */
+  posture: {
+    tabs: {
+      plan: '计划与进度',
+      issues: '发现问题情况',
+      blindSpots: '覆盖盲点分析'
+    },
+    cards: {
+      planTitle: '计划与进度',
+      planValue: '{closed}/{total} 闭环（{percent}%）',
+      planDetail: '关键场景 {critical} · 规格条款 {clauses}',
+      issuesTitle: '发现问题情况',
+      issuesValue: '{defects} 项待修 · {decisions} 项待裁决',
+      issuesClean: '当前无未解决缺陷',
+      issuesDetail: '环境/测试故障 {env} · 待回归 {stale}',
+      blindSpotsTitle: '覆盖盲点分析',
+      blindSpotsValue: '{blocking} 处高危盲区 · 变异 {mutation}',
+      blindSpotsDetail: '覆盖缺口 {holes} · 配置未命中 {configUncovered}'
+    },
+    freshness: {
+      fresh: '证据新鲜 · RTL {hash}',
+      stale: '存在过期证据 · 建议复跑',
+      noHash: '未记录 RTL 哈希'
+    },
+    audit: {
+      openButton: '审计与原始证据',
+      title: '审计与原始证据抽屉',
+      subtitle: '收纳底层验证空间快照、模块策略、原始签核阻断与九项历史指标，平时不打扰主决策流',
+      close: '关闭抽屉'
+    },
+    issues: {
+      subtitle: '按问题本质严格四分桶：区分芯片真缺陷、待人工裁决、测试/环境故障与已修复待回归，不再拿潜在风险点混充 Bug',
+      bucketDefects: '芯片真缺陷（RTL Bug）',
+      bucketDefectsDesc: '已确认违背规格或关键回归/形式化失败，需定位根因并修复 RTL',
+      bucketDecisions: '待人裁决（规格冲突 / 豁免审批）',
+      bucketDecisionsDesc: '需要工程师用 IP 行为语言拍板：修 RTL、补规格，还是批准豁免',
+      bucketEnv: '测试 / 环境故障（非 RTL 缺陷）',
+      bucketEnvDesc: '工具报错、断言空真、约束冲突或激励/环境问题，不影响芯片本身判定',
+      bucketStale: '已修复待回归',
+      bucketStaleDesc: '已记录修复动作但尚未在 TOP 回归复验闭环的条目',
+      emptyBucket: '该分类下暂无条目',
+      actionInvestigate: '交接排查',
+      actionDecide: '去裁决',
+      actionRegress: '去回归复验',
+      sourceRegression: '回归失败',
+      sourceFormal: '形式化失败',
+      sourceRootCause: '已确认根因',
+      sourceSpecGap: '规格缺口',
+      sourceResidual: '待批豁免',
+      sourceOracleConflict: '多源仲裁冲突',
+      sourceToolHole: '工具/约束卡住'
+    },
+    blindSpots: {
+      subtitle: '用四维防伪雷达识别“真假全绿”，并把覆盖盲点按可行动原因聚类，每类直连下一步修复动作',
+      radarCode: '代码覆盖',
+      radarCodeEmpty: '尚未采集回归代码覆盖',
+      radarConfig: '配置空间覆盖',
+      radarConfigEmpty: '未登记配置空间或未采集',
+      radarConfigDetail: '字段桶 {cpHit}/{cpTotal} · 交叉 {crossHit}/{crossTotal}',
+      radarSpace: '规格与负空间',
+      radarSpaceEmpty: '未生成验证空间快照',
+      radarSpaceDetail: '候选 {candidates} · 负空间 {negative} · 探索 {status}',
+      radarAntiCheat: '防伪检验（变异 + 独立性）',
+      radarAntiCheatDetail: '变异杀伤 {mutation} · 独立性不足 {insufficient} · 冲突 {conflicts}',
+      groupStimulus: '缺激励（还没打到）',
+      groupStimulusDesc: '目标状态或边界尚未被当前激励触达，需补充面向 TOP 的场景',
+      groupStimulusBtn: '生成补充场景',
+      groupObservation: '缺检查（跑到了但没判对错 / 弱 Oracle）',
+      groupObservationDesc: '缺少有效 Checker / Assertion 或仅单源同源判断，存在假绿风险',
+      groupObservationBtn: '补强 Checker',
+      groupBlocked: '被约束或工具卡住',
+      groupBlockedDesc: '过度约束、规格未定义或开源工具前端语法受限导致无法推进',
+      groupBlockedBtn: '排查约束 / 工具',
+      groupUnreachable: '确认不可达 / 需风险豁免',
+      groupUnreachableDesc: '架构不可达或暂缓项（残余风险），需人工确认或正式审批豁免',
+      groupUnreachableBtn: '人工确认 / 豁免',
+      emptyGroup: '该类下暂无盲点',
+      blockingBadge: '阻断签核'
+    }
   }
 }
 

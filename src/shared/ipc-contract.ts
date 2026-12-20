@@ -39,7 +39,9 @@ import type { OpenProcessLibrary, ProcessLibraryRecord } from './types/moonglass
 import type { DesignDatabase } from '@moonglass/design-browser-engine'
 import type { ProjectModelPolicy } from './model-policy'
 import type { ConfigureSubsystemModuleSourceInput, ModuleUnit, SubsystemDevelopmentRunResult, SubsystemContractChangeInput, SubsystemOverview, SubsystemSignoffResult, SubsystemPpaResult, IntegrationFlowResult } from './types/subsystem'
+import type { MixedModeVerifResult, ProgressiveModulePlan, ProgressiveModuleSessionKind, ProgressiveModuleUpsertInput, ProgressiveVerifMode } from './types/progressive-subsystem'
 import type { PiChatEventPayload, PiChatSessionSummary, PiChatStateSnapshot } from './pi-chat'
+import type { AttachIntegrationDependencyInput, ExportIntegrationPackInput, IntegrationOverview, IntegrationPack, IntegrationPpaResult, IntegrationSignoffResult, IntegrationSliceRunResult, RunIntegrationPpaInput, RunIntegrationSliceInput } from './types/federation'
 
 export const IPC = {
   Ui: {
@@ -138,11 +140,25 @@ export const IPC = {
     RunSubsystemPpa: 'agent:run-subsystem-ppa',
     ConfigureSubsystemModuleSource: 'agent:configure-subsystem-module-source',
     OpenSubsystemModuleSession: 'agent:open-subsystem-module-session',
+    GetProgressiveModulePlan: 'agent:get-progressive-module-plan',
+    UpsertProgressiveModule: 'agent:upsert-progressive-module',
+    RemoveProgressiveModule: 'agent:remove-progressive-module',
+    LaunchProgressiveModuleSession: 'agent:launch-progressive-module-session',
+    ApplyMixedModeVerif: 'agent:apply-mixed-mode-verif',
     DispatchDesignReview: 'agent:dispatch-design-review',
     AcceptDesignReview: 'agent:accept-design-review',
     PauseDesignReview: 'agent:pause-design-review',
     ResumeDesignReview: 'agent:resume-design-review',
     GetDesignReviewControl: 'agent:get-design-review-control'
+  },
+  Integration: {
+    ExportPack: 'integration:export-pack',
+    ExportExternalPack: 'integration:export-external-pack',
+    AttachDependency: 'integration:attach-dependency',
+    GetOverview: 'integration:get-overview',
+    RunSlice: 'integration:run-slice',
+    RunPpa: 'integration:run-ppa',
+    RunSignoff: 'integration:run-signoff'
   },
   PiChat: {
     GetState: 'pi-chat:get-state',
@@ -338,7 +354,7 @@ export interface MoonGlassApi {
   }
   project: {
     list(): Promise<ChipProject[]>
-    create(input: { name: string; description?: string; edaToolchain?: string; workspacePath?: string; initialPhase?: Phase }): Promise<ChipProject>
+    create(input: { name: string; description?: string; projectKind?: 'ip' | 'integration'; edaToolchain?: string; workspacePath?: string; initialPhase?: Phase }): Promise<ChipProject>
     analyzeDirectory(path: string): Promise<import('./types/moonglass').ProjectImportAssessment>
     chooseDirectory(): Promise<string | null>
     get(id: string): Promise<ChipProject | null>
@@ -466,6 +482,11 @@ export interface MoonGlassApi {
     runSubsystemPpa(projectId: string, input?: { moduleIds?: string[]; sdcFile?: string; targetLibrary?: string }): Promise<SubsystemPpaResult>
     configureSubsystemModuleSource(projectId: string, input: ConfigureSubsystemModuleSourceInput): Promise<ModuleUnit>
     openSubsystemModuleSession(projectId: string, moduleId: string): Promise<{ sessionName: string }>
+    getProgressiveModulePlan(projectId: string): Promise<ProgressiveModulePlan>
+    upsertProgressiveModule(projectId: string, input: ProgressiveModuleUpsertInput): Promise<ProgressiveModulePlan>
+    removeProgressiveModule(projectId: string, moduleId: string): Promise<ProgressiveModulePlan>
+    launchProgressiveModuleSession(projectId: string, moduleId: string, kind: ProgressiveModuleSessionKind): Promise<{ sessionName: string; prompt: string }>
+    applyMixedModeVerif(projectId: string, modes: Record<string, ProgressiveVerifMode>): Promise<MixedModeVerifResult>
     dispatchDesignReview(projectId: string, type: DesignReviewType): Promise<DesignReviewControlState>
     acceptDesignReview(projectId: string, type: DesignReviewType): Promise<DesignReviewControlState>
     pauseDesignReview(projectId: string, type: DesignReviewType): Promise<DesignReviewControlState>
@@ -473,6 +494,15 @@ export interface MoonGlassApi {
     getDesignReviewControl(projectId: string, type: DesignReviewType): Promise<DesignReviewControlState>
     /** 订阅流式事件，返回退订函数 */
     onEvent(cb: (payload: AgentEventPayload) => void): () => void
+  }
+  integration: {
+    exportPack(projectId: string, input?: ExportIntegrationPackInput): Promise<IntegrationPack>
+    exportExternalPack(sourcePath: string, input?: ExportIntegrationPackInput): Promise<IntegrationPack>
+    attachDependency(projectId: string, input: AttachIntegrationDependencyInput): Promise<IntegrationOverview>
+    getOverview(projectId: string): Promise<IntegrationOverview>
+    runSlice(projectId: string, input: RunIntegrationSliceInput): Promise<IntegrationSliceRunResult>
+    runPpa(projectId: string, input?: RunIntegrationPpaInput): Promise<IntegrationPpaResult>
+    runSignoff(projectId: string, input?: RunIntegrationPpaInput): Promise<IntegrationSignoffResult>
   }
   piChat: {
     getState(): Promise<PiChatStateSnapshot>

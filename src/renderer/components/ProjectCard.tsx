@@ -28,6 +28,8 @@ export function ProjectCard({ project, activity, managed, subsystem, onDelete, o
     ['completed', 'skipped'].includes(project.phases[p].status)
   ).length
   const projectCompleted = project.phases.SYNTH.status === 'completed'
+  const isIntegration = false
+  const projectRoute = '/workspace/$projectId'
   const progress = Math.round((resolvedCount / PHASE_ORDER.length) * 100)
   const subsystemSummary = subsystem ? {
     total: subsystem.modules.length,
@@ -39,7 +41,7 @@ export function ProjectCard({ project, activity, managed, subsystem, onDelete, o
 
   return (
     <div className="project-card group relative rounded-lg border border-zinc-200 bg-white p-4 hover:border-zinc-400">
-      <Link to="/workspace/$projectId" params={{ projectId: project.id }} className="block">
+      <Link to={projectRoute} params={{ projectId: project.id }} className="block">
         <div className="mb-2 flex items-center justify-between">
           <h3 className="font-semibold text-zinc-900">{project.name}</h3>
           <div className="flex shrink-0 items-center gap-1.5">
@@ -90,13 +92,17 @@ export function ProjectCard({ project, activity, managed, subsystem, onDelete, o
                 {t('projects.sessionIdle')}
               </span>
             ) : null}
-            <span className={`rounded border px-2 py-0.5 text-xs ${
-              projectCompleted
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                : 'border-blue-200 bg-blue-50 text-blue-700'
-            }`}>
-              {projectCompleted ? t('projects.completed') : `${project.currentPhase} · ${phaseLabel(project.currentPhase)}`}
-            </span>
+            {isIntegration ? (
+              <span className="rounded border border-violet-200 bg-violet-50 px-2 py-0.5 text-xs text-violet-700">{t('integration.badge')}</span>
+            ) : (
+              <span className={`rounded border px-2 py-0.5 text-xs ${
+                projectCompleted
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                  : 'border-blue-200 bg-blue-50 text-blue-700'
+              }`}>
+                {projectCompleted ? t('projects.completed') : `${project.currentPhase} · ${phaseLabel(project.currentPhase)}`}
+              </span>
+            )}
           </div>
         </div>
         {project.description && (
@@ -109,9 +115,11 @@ export function ProjectCard({ project, activity, managed, subsystem, onDelete, o
           <Folder size={13} className="shrink-0" />
           <span className="truncate">{project.workspacePath ?? t('projects.defaultDirectory')}</span>
         </div>
-        <div className="mb-2 h-1.5 overflow-hidden rounded-full bg-zinc-200">
-          <div className="h-full rounded-full bg-emerald-500" style={{ width: `${progress}%` }} />
-        </div>
+        {!isIntegration && (
+          <div className="mb-2 h-1.5 overflow-hidden rounded-full bg-zinc-200">
+            <div className="h-full rounded-full bg-emerald-500" style={{ width: `${progress}%` }} />
+          </div>
+        )}
         {subsystemSummary && (
           <div className="mb-2 flex items-center gap-2 text-[11px] text-zinc-500">
             <span className="rounded border border-violet-200 bg-violet-50 px-1.5 py-0.5 font-medium text-violet-700">{t('subsystem.badge')}</span>
@@ -119,7 +127,7 @@ export function ProjectCard({ project, activity, managed, subsystem, onDelete, o
           </div>
         )}
         <div className="flex justify-between text-xs text-zinc-500">
-          <span>{t('projects.progress', { resolved: resolvedCount, total: PHASE_ORDER.length, percent: progress })}</span>
+          <span>{isIntegration ? t('integration.title') : t('projects.progress', { resolved: resolvedCount, total: PHASE_ORDER.length, percent: progress })}</span>
           <span>{t('projects.updatedAt', { time: new Date(project.updatedAt).toLocaleString() })}</span>
         </div>
       </Link>

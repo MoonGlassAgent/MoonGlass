@@ -20,6 +20,17 @@ import {
 } from '../components/verif-run'
 import { useVerificationChanged } from '../hooks/useVerificationChanged'
 import { SubsystemEvidencePanel } from '../components/SubsystemEvidencePanel'
+import {
+  AuditDrawer,
+  BlindSpotsView,
+  IssuesTriageView,
+  PostureTopBar,
+  type BlindSpotGroupKind,
+  type BlindSpotItem,
+  type BlindSpotsRadarSummary,
+  type PostureMainTab,
+  type TriageIssueItem
+} from '../components/verif-posture'
 
 interface RiskMarker { id: string; taxonomyId?: string; title: string; riskStatement?: string; rationale?: string; failureModes?: string[]; observableEffects?: string[]; object: string; features: string[]; structuralComplexity: number; interaction: number; riskScore: number; confidence: string; source: { file: string; line?: number } }
 interface SpecGap { id: string; category: string; title: string; description?: string; impact: string; action: string; confidence: string; requirementIds: string[]; rtlObjects: string[]; sources?: Array<{ file: string; line?: number }> }
@@ -520,6 +531,8 @@ export function VerificationPosturePage(): React.JSX.Element {
   const [scenarioRows, setScenarioRows] = useState<PanoramaScenario[]>([])
   const [loading, setLoading] = useState(true)
   const [layer, setLayer] = useState<'module' | 'interaction' | 'top'>('top')
+  const [activeTab, setActiveTab] = useState<PostureMainTab>('plan')
+  const [auditOpen, setAuditOpen] = useState(false)
   const [error, setError] = useState('')
   const [runningAction, setRunningAction] = useState<string | null>(null)
   const [actionMessage, setActionMessage] = useState('')
@@ -812,9 +825,265 @@ export function VerificationPosturePage(): React.JSX.Element {
   /** Top 风险行（未处理列表与已接受折叠区共用）。 */
   const renderRiskRow = (item: ExplainedRisk, index: number): React.JSX.Element => <div key={item.risk.id} className="grid grid-cols-[28px_minmax(0,1fr)_auto] gap-3 py-3"><div className={`flex h-6 w-6 items-center justify-center text-xs font-semibold text-white ${item.level === 'confirmed' ? 'bg-red-600' : item.level === 'specGap' ? 'bg-amber-600' : item.level === 'accepted' ? 'bg-emerald-600' : 'bg-zinc-700'}`}>{index + 1}</div><div className="min-w-0"><div className="flex items-center gap-2"><strong className="text-sm">{item.risk.title}</strong><span className="shrink-0 bg-zinc-100 px-1.5 py-0.5 text-[10px] text-zinc-600">{t(RISK_LEVEL_LABELS[item.level])}</span><span className="font-mono text-[10px] text-zinc-400">{item.risk.id}</span></div><p className="mt-1 text-xs text-zinc-700"><b>{t('verification.risks.risk')}</b>{item.risk.riskStatement}</p><div className="mt-1 text-[11px] text-zinc-500"><b>{t('verification.risks.object')}</b><span className="font-mono">{item.risk.object}</span>{item.risk.source?.file ? <span className="ml-1 text-zinc-400">（{item.risk.source.file}{item.risk.source.line ? `:${item.risk.source.line}` : ''}）</span> : null}</div><div className="mt-1 text-xs text-zinc-600"><b>{t('verification.risks.gap')}</b>{item.gap}</div><div className="mt-1 text-xs text-red-700"><b>{t('verification.risks.impact')}</b>{item.impact}</div><div className="mt-1 text-xs text-emerald-700"><b>{t('verification.risks.recommendation')}</b>{item.recommendation}</div></div><button disabled={runningAction !== null} onClick={() => void runAction(item.risk.id, item.prompt)} className="self-center rounded border border-zinc-300 p-2 text-zinc-500 hover:border-emerald-500 hover:text-emerald-700 disabled:opacity-40" title={t('verification.risks.handoff')}><Wrench size={15} /></button></div>
 
-  // L2 技术细节分区计数：常驻 5 区块（9 格指标 / 模块风险分布 / 5×5 热力图 / Intent 明细 / Spec Gap 与覆盖缺口双栏）
-  // + 条件渲染的验证空间快照与模块验证策略
+  // L2 技术细节分区计数（收纳进审计抽屉）
   const l2Count = 5 + (state?.verificationSpace ? 1 : 0) + (state?.moduleVerificationStrategy ? 1 : 0)
+
+  // 视图 2「发现问题情况」：按问题本质严格四分桶（芯片真缺陷 / 待人裁决 / 测试与环境故障 / 已修复待回归）
+  const triageItems = useMemo<TriageIssueItem[]>(() => {
+    if (!state) return []
+    const items: TriageIssueItem[] = []
+    const seen = new Set<string>()
+    const pushUnique = (item: TriageIssueItem): void => {
+      if (seen.has(item.id)) return
+      seen.add(item.id)
+      items.push(item)
+    }
+
+    // 1. 芯片真缺陷：失败的回归 / 形式化失败 / 失败场景 / 已确认根因
+    for (const sc of scenarioRows) {
+      if (sc.status === 'FAILED' || sc.state?.closure === 'FAILED') {
+        pushUnique({
+          id: `defect-scn-${sc.id}`,
+          bucket: 'defect',
+          sourceLabel: t('verification.posture.issues.sourceRegression'),
+          title: sc.title || sc.id,
+          detail: sc.failureSummary || sc.topic || sc.id,
+          actionLabel: t('verification.posture.issues.actionInvestigate'),
+          actionPrompt: `请排查失败场景 ${sc.id}（${sc.title ?? ''}）：读取最新失败证据与诊断账本，定位 RTL 根因并按最小可验证增量修复，完成后在 TOP 回归验证并刷新验证态势。`
+        })
+      }
+    }
+    for (const reg of state.regressions) {
+      if (!reg.passed) {
+        pushUnique({
+          id: `defect-reg-${reg.resultFile}`,
+          bucket: 'defect',
+          sourceLabel: t('verification.posture.issues.sourceRegression'),
+          title: reg.resultFile,
+          detail: t('verification.metrics.regressionFailed', { count: reg.testsTotal }),
+          actionLabel: t('verification.posture.issues.actionInvestigate'),
+          actionPrompt: `请读取失败的回归证据 ${reg.resultFile}，定位失败用例的 RTL 根因（或区分是否测试环境问题），给出诊断结论并修复后重新回归。`
+        })
+      }
+    }
+    for (const formal of state.formalResults) {
+      if (formal.status === 'FAIL') {
+        pushUnique({
+          id: `defect-formal-${formal.resultFile}`,
+          bucket: 'defect',
+          sourceLabel: t('verification.posture.issues.sourceFormal'),
+          title: formal.scenarioId ? `${formal.scenarioId} (${formal.mode})` : formal.resultFile,
+          detail: formal.outcome || formal.resultFile,
+          actionLabel: t('verification.posture.issues.actionInvestigate'),
+          actionPrompt: `请读取形式化反例证据 ${formal.resultFile}，分析违背断言的 RTL 根因并修复，完成后重跑形式化并更新验证态势。`
+        })
+      }
+    }
+    for (const rc of rootCauses ?? []) {
+      if (rc.verdict === 'confirmed') {
+        pushUnique({
+          id: `defect-rc-${rc.id}`,
+          bucket: 'defect',
+          sourceLabel: t('verification.posture.issues.sourceRootCause'),
+          title: rc.rootCause || rc.hypothesis || rc.id,
+          detail: rc.fix || rc.evidence.join(', ') || rc.id,
+          actionLabel: t('verification.posture.issues.actionInvestigate'),
+          actionPrompt: `请依据已确认根因 ${rc.id}（${rc.rootCause || rc.hypothesis}）检查 RTL 修复状态与 TOP 回归闭环证据，确保该缺陷已彻底关闭。`
+        })
+      }
+    }
+
+    // 2. 待人裁决：高置信度规格缺口 / 待批豁免 / 多源仲裁冲突
+    for (const gap of specGaps) {
+      if (gap.confidence === 'high') {
+        pushUnique({
+          id: `decision-gap-${gap.id}`,
+          bucket: 'decision',
+          sourceLabel: t('verification.posture.issues.sourceSpecGap'),
+          title: gap.title,
+          detail: gap.impact || gap.description || gap.action,
+          location: gap.sources?.[0] ? `${gap.sources[0].file}${gap.sources[0].line ? `:${gap.sources[0].line}` : ''}` : undefined,
+          actionLabel: t('verification.posture.issues.actionDecide'),
+          actionPrompt: `请协助我裁决规格缺口 ${gap.id}（${gap.title}）：用 IP 行为语言说明冲突现状、可选方案与你的建议，等我拍板后更新规格或 RTL 并刷新验证态势。`
+        })
+      }
+    }
+    for (const rr of state.residualRiskRegister ?? []) {
+      if (rr.approvalRequired && !rr.approved) {
+        pushUnique({
+          id: `decision-rr-${rr.id}`,
+          bucket: 'decision',
+          sourceLabel: t('verification.posture.issues.sourceResidual'),
+          title: rr.title,
+          detail: rr.impact,
+          actionLabel: t('verification.posture.issues.actionDecide'),
+          actionPrompt: `请汇总残余风险 ${rr.id}（${rr.title}）的影响与证据缺口，给出补证据关闭或豁免审批的选项与建议，等我决定后写入审批记录。`
+        })
+      }
+    }
+    for (const conflictId of state.multiOracle?.conflicts ?? []) {
+      pushUnique({
+        id: `decision-oracle-${conflictId}`,
+        bucket: 'decision',
+        sourceLabel: t('verification.posture.issues.sourceOracleConflict'),
+        title: conflictId,
+        detail: state.multiOracle?.assessments.find((a) => a.scenarioId === conflictId)?.explanation ?? conflictId,
+        actionLabel: t('verification.posture.issues.actionDecide'),
+        actionPrompt: `场景 ${conflictId} 出现多源 Oracle 仲裁冲突。请对比各独立 Oracle 的判定依据与波形证据，用 IP 行为语言列出冲突点并请我裁决哪一方符合规格。`
+      })
+    }
+
+    // 3. 测试 / 环境故障：形式化工具 ERROR + 工具/约束受限的覆盖缺口
+    for (const formal of state.formalResults) {
+      if (formal.status === 'ERROR') {
+        pushUnique({
+          id: `env-formal-${formal.resultFile}`,
+          bucket: 'env',
+          sourceLabel: t('verification.posture.issues.sourceFormal'),
+          title: formal.scenarioId ? `${formal.scenarioId} (${formal.mode})` : formal.resultFile,
+          detail: formal.outcome || formal.resultFile,
+          actionLabel: t('verification.posture.issues.actionInvestigate'),
+          actionPrompt: `形式化运行 ${formal.resultFile} 报工具/环境 ERROR（非 RTL 缺陷）。请检查工具语法兼容性与约束设置，修复环境或改用等效可验证方式。`
+        })
+      }
+    }
+    for (const hole of state.coverageHoles) {
+      if (hole.classification === 'C2_CONSTRAINT_BLOCKED' || hole.classification === 'C6_TOOL_INSTRUMENTATION') {
+        pushUnique({
+          id: `env-hole-${hole.id}`,
+          bucket: 'env',
+          sourceLabel: t('verification.posture.issues.sourceToolHole'),
+          title: hole.missingTarget || hole.scenarioTitle || hole.scenarioId,
+          detail: hole.reason,
+          actionLabel: t('verification.posture.issues.actionInvestigate'),
+          actionPrompt: `请处理测试/工具受阻项 ${hole.id}（场景 ${hole.scenarioId}）：${hole.reason}。请检查是否存在过度约束或工具前端限制，修复环境后重跑并更新态势。`
+        })
+      }
+    }
+
+    // 4. 已修复待回归：rtl-fix-outcomes 未收敛项 + 陈旧通过项
+    for (const outcome of fixOutcomes ?? []) {
+      if (outcome.judgment !== 'FIXED') {
+        pushUnique({
+          id: `stale-fix-${outcome.scenarioId || outcome.rootCauseId || outcome.settledAt || items.length}`,
+          bucket: 'stale',
+          sourceLabel: outcome.judgment,
+          title: outcome.scenarioId || outcome.rootCauseId || 'RTL Fix',
+          detail: outcome.reason || outcome.judgment,
+          actionLabel: t('verification.posture.issues.actionRegress'),
+          actionPrompt: `请复查修复记录（场景 ${outcome.scenarioId ?? ''}，判定 ${outcome.judgment}），在 TOP 回归环境中重新运行验证并刷新证据闭环。`
+        })
+      }
+    }
+    if ((state.specMapping?.stalePassedCount ?? 0) > 0) {
+      pushUnique({
+        id: 'stale-spec-clauses',
+        bucket: 'stale',
+        sourceLabel: t('verification.posture.freshness.stale'),
+        title: t('verification.l0.staleSuffix', { stale: state.specMapping!.stalePassedCount! }).replace(/^（|）$/g, ''),
+        detail: t('verification.posture.issues.bucketStaleDesc'),
+        actionLabel: t('verification.posture.issues.actionRegress'),
+        actionPrompt: 'RTL 变更导致部分此前通过的规格条款证据过期，请在 TOP 环境下执行受影响场景回归复验并刷新验证态势。'
+      })
+    }
+
+    return items
+  }, [state, scenarioRows, specGaps, rootCauses, fixOutcomes, locale, t])
+
+  // 视图 3「覆盖盲点分析」：按可行动原因聚类的盲点清单
+  const blindSpotItems = useMemo<BlindSpotItem[]>(() => {
+    if (!state) return []
+    const items: BlindSpotItem[] = []
+    const classifyHole = (classification: string): BlindSpotGroupKind => {
+      if (classification === 'C3_STIMULUS_MISSING') return 'stimulus'
+      if (classification === 'C4_OBSERVATION_MISSING') return 'observation'
+      if (classification === 'C1_UNREACHABLE') return 'unreachable'
+      return 'blocked'
+    }
+    for (const hole of state.coverageHoles) {
+      const group = classifyHole(hole.classification)
+      items.push({
+        id: `hole-${hole.id}`,
+        group,
+        scenarioId: hole.scenarioId,
+        title: hole.missingTarget || hole.scenarioTitle || hole.reason,
+        reason: hole.reason,
+        blocking: hole.blocking,
+        actionHint: hole.recommendedAction,
+        actionPrompt: `请关闭覆盖盲点 ${hole.id}（场景 ${hole.scenarioId}，分类 ${hole.classification}）：${hole.reason}。建议动作：${hole.recommendedAction}。完成后回传覆盖证据并刷新验证态势。`
+      })
+    }
+    for (const scenarioId of state.multiOracle?.criticalInsufficient ?? []) {
+      const assess = state.multiOracle?.assessments.find((a) => a.scenarioId === scenarioId)
+      items.push({
+        id: `weak-oracle-${scenarioId}`,
+        group: 'observation',
+        scenarioId,
+        title: scenarioId,
+        reason: assess?.explanation || t('verification.posture.blindSpots.groupObservationDesc'),
+        blocking: true,
+        actionPrompt: `关键场景 ${scenarioId} 的 Oracle 独立性不足，请补充独立判断域的 Checker / Reference Model / Assertion 后复跑验证并更新态势。`
+      })
+    }
+    for (const rr of state.residualRiskRegister ?? []) {
+      if (!rr.approved) {
+        items.push({
+          id: `rr-blind-${rr.id}`,
+          group: 'unreachable',
+          scenarioId: rr.id,
+          title: rr.title,
+          reason: rr.impact,
+          blocking: rr.approvalRequired,
+          actionPrompt: `请评估残余风险 ${rr.id}（${rr.title}）：判断是否补充 TOP 场景关闭，或提交正式豁免审批。`
+        })
+      }
+    }
+    return items
+  }, [state, locale, t])
+
+  // 视图 3「四维防伪总览雷达」摘要数据
+  const blindSpotsRadar = useMemo<BlindSpotsRadarSummary>(() => {
+    const latestCov = state?.regressions.find((r) => Object.keys(r.coverage ?? {}).length > 0)?.coverage
+    const codeEntries = latestCov ? Object.entries(latestCov).slice(0, 3).map(([k, v]) => `${k} ${typeof v === 'number' ? `${Math.round(v)}%` : v}`) : []
+
+    const cc = state?.configCoverage
+    const cpHit = cc?.coverpoints.reduce((s, c) => s + c.hitBuckets, 0) ?? 0
+    const cpTotal = cc?.coverpoints.reduce((s, c) => s + c.bucketCount, 0) ?? 0
+    const crossHit = cc?.crosses.reduce((s, c) => s + c.hitBins, 0) ?? 0
+    const crossTotal = cc?.crosses.reduce((s, c) => s + c.binCount, 0) ?? 0
+    const configPercent = cpTotal + crossTotal > 0 ? Math.round((cpHit + crossHit) * 100 / (cpTotal + crossTotal)) : null
+
+    const space = state?.verificationSpace
+    const mut = state?.mutationAssessment
+    const mutText = mut?.weightedScore == null ? '-' : `${Math.round(mut.weightedScore * 100)}%`
+    const insufficient = state?.multiOracle?.criticalInsufficient.length ?? 0
+    const conflicts = state?.multiOracle?.conflicts.length ?? 0
+    const antiCheatTone: 'good' | 'warn' | 'bad' =
+      (mut && mut.status !== 'PASS') || conflicts > 0 ? 'bad'
+        : insufficient > 0 || !mut ? 'warn' : 'good'
+
+    return {
+      codeCoverageText: codeEntries.length > 0 ? codeEntries.join(' · ') : t('verification.posture.blindSpots.radarCodeEmpty'),
+      codeCoverageDetail: t('verification.metrics.regression', {}) + ` ${state?.regressions.length ?? 0}`,
+      configCoverageText: configPercent !== null ? `${configPercent}%` : t('verification.posture.blindSpots.radarConfigEmpty'),
+      configCoverageDetail: cc ? t('verification.posture.blindSpots.radarConfigDetail', { cpHit, cpTotal, crossHit, crossTotal }) : t('verification.posture.blindSpots.radarConfigEmpty'),
+      spaceText: space ? `${space.positiveCount} / ${space.candidateCount}` : t('verification.posture.blindSpots.radarSpaceEmpty'),
+      spaceDetail: space ? t('verification.posture.blindSpots.radarSpaceDetail', { candidates: space.candidateCount, negative: space.negativeCount, status: state?.explorationHistory?.saturation.status ?? '-' }) : t('verification.posture.blindSpots.radarSpaceEmpty'),
+      antiCheatText: mut ? `${mutText} (${mut.status})` : '-',
+      antiCheatDetail: t('verification.posture.blindSpots.radarAntiCheatDetail', { mutation: mutText, insufficient, conflicts }),
+      antiCheatTone
+    }
+  }, [state, locale, t])
+
+  const configUncoveredCount = useMemo(() => {
+    const cc = state?.configCoverage
+    if (!cc) return 0
+    const cpMiss = cc.coverpoints.reduce((s, c) => s + Math.max(0, c.bucketCount - c.hitBuckets), 0)
+    const crossMiss = cc.crosses.reduce((s, c) => s + Math.max(0, c.binCount - c.hitBins), 0)
+    return cpMiss + crossMiss
+  }, [state])
+
+  const hasStaleEvidence = Boolean((state?.specMapping?.stalePassedCount ?? 0) > 0 || state?.configCoverage?.stale)
 
   return <div className="flex h-full min-h-0 flex-col bg-zinc-50 text-zinc-900">
     <header className="flex h-16 shrink-0 items-center gap-4 border-b border-zinc-200 bg-white px-5">
@@ -835,164 +1104,193 @@ export function VerificationPosturePage(): React.JSX.Element {
       </button>)}
     </div>
     {layer !== 'top' ? <SubsystemEvidencePanel projectId={projectId} scope={layer} /> : <>
-    {state && <section className="border-b border-zinc-200 bg-white p-5">
-        <div className="space-y-3 rounded border border-zinc-200 bg-zinc-50/60 p-4">
-          <p className="text-base font-semibold text-zinc-900">{l0Headline}</p>
-          {/* 统一待办队列：规格澄清/豁免审批/诊断卡壳/修复未收敛；无待办时整个区块不渲染 */}
-          {l0Pending.length > 0 && <div className="rounded border border-amber-200 bg-amber-50 px-3 py-2">
-            <div className="text-xs font-semibold text-amber-800">{t('verification.l0.needYou')}</div>
-            <div className="mt-1.5 flex flex-wrap gap-2">
-              {l0Pending.map((item) => <button key={item.id} type="button" disabled={runningAction !== null} onClick={() => void runAction(item.id, item.prompt)} title={item.hint} className="inline-flex items-center gap-1 rounded border border-amber-300 bg-white px-2.5 py-1 text-xs font-medium text-amber-800 hover:border-amber-500 hover:bg-amber-100 disabled:opacity-50">{item.tip ? <GlossaryTip tip={item.tip}>{item.label}</GlossaryTip> : item.label}<ArrowRight size={12} /></button>)}
-            </div>
-          </div>}
-          <p className="text-xs text-zinc-600"><b className="text-zinc-700">{t('verification.l0.machineDoing')}</b>{primaryAction ? `${primaryAction.title} —— ${primaryAction.detail}` : t('verification.l0.machineIdle')}</p>
-        </div>
-      </section>}
-    {state && <CasePanoramaSection state={state} scenarios={scenarioRows} runStatus={runStatus} hasDiagnostic={diagnostic !== null} />}
-    <VerificationRunSection status={runStatus} />
     {!state ? <div className="flex min-h-64 items-center justify-center p-8"><div className="max-w-lg border border-dashed border-zinc-300 bg-white p-8 text-center">
       <FileSearch className="mx-auto text-zinc-400" size={30} /><h2 className="mt-3 text-base font-semibold">{t('verification.emptyTitle')}</h2>
       <p className="mt-2 text-sm text-zinc-500">{error || t('verification.emptyHint')}</p>
       <div className="mt-4 flex justify-center gap-2"><button onClick={() => void load()} className="rounded border border-zinc-300 bg-white px-4 py-2 text-sm text-zinc-700 hover:border-emerald-500">{t('verification.reload')}</button><Link to="/workspace/$projectId" params={{ projectId }} className="inline-flex rounded bg-emerald-600 px-4 py-2 text-sm text-white hover:bg-emerald-500">{t('verification.backToWorkspace')}</Link></div>
     </div></div> : <>
-      {/* 诊断账本时间线（方案 C 批 3 §4.3）：摘要行常驻 + 展开 attempts 时间线/L 等级爬升/失败指纹；锚点 id 供用例全景失败行"查看诊断"跳转 */}
-      {diagnostic && <section id="verif-diagnostic-timeline" className="scroll-mt-2 border-b border-zinc-200 bg-white px-5 py-3">
-        <DiagnosticTimelineSection diagnostic={diagnostic} onOpenEvidence={(path) => void openDiagnosticEvidence(path)} utEscalations={utEscalationEvents} />
-      </section>}
-      <section className={`border-b px-5 py-4 ${signoff.tone === 'good' ? 'border-emerald-200 bg-emerald-50' : signoff.tone === 'bad' ? 'border-red-200 bg-red-50' : 'border-amber-200 bg-amber-50'}`}>
-        <div className="flex items-start gap-4">
-          <div className="min-w-0 flex-1">
-            <div className="text-[11px] font-medium uppercase text-zinc-500">{t('verification.progress.title')}</div>
-            <p className="mt-1 text-sm text-zinc-700">
-              {summary.intents === 0
-                ? t('verification.progress.noIntents')
-                : t('verification.progress.summary', { closed: summary.closed, intents: summary.intents, percent: summary.closure, critical: state.closureAssessment ? `${state.closureAssessment.metrics.criticalClosed}/${state.closureAssessment.metrics.criticalTotal}` : summary.closed })}
-              <span className={summary.failedRegression + summary.failedFormal > 0 ? 'text-red-700' : 'text-emerald-700'}>{summary.failedRegression + summary.failedFormal > 0 ? ` ${t('verification.progress.failures', { count: summary.failedRegression + summary.failedFormal })}` : ` ${t('verification.progress.noFailures')}`}</span>
-              <span className="text-zinc-500">{summary.highGaps ? ` ${t('verification.progress.specGaps', { count: summary.highGaps })}` : ''}{summary.blockingHoles ? ` ${t('verification.progress.blockingHoles', { count: summary.blockingHoles })}` : ''}</span>
-            </p>
-            <p className="mt-1 text-sm text-zinc-600">{t('verification.progress.nextStep')}<b>{primaryAction?.title ?? t('verification.progress.generatePlan')}</b>{primaryAction ? ` —— ${primaryAction.detail}` : ''}</p>
+      {/* 1. 顶部 30 秒态势总览条 + 三大核心数字卡 + 三主视图 Tab + 审计抽屉入口 */}
+      <PostureTopBar
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        onOpenAudit={() => setAuditOpen(true)}
+        signoff={signoff}
+        headline={l0Headline}
+        rtlHash={state.rtlHash}
+        hasStaleEvidence={hasStaleEvidence}
+        primaryAction={primaryAction ?? null}
+        runningAction={runningAction}
+        actionMessage={actionMessage}
+        onRunAction={(id, prompt) => void runAction(id, prompt)}
+        metrics={{
+          closed: summary.closed,
+          totalIntents: summary.intents,
+          closurePercent: summary.closure,
+          criticalText: state.closureAssessment ? `${state.closureAssessment.metrics.criticalClosed}/${state.closureAssessment.metrics.criticalTotal}` : `${summary.closed}`,
+          clausesText: state.specMapping ? `${state.specMapping.coveredClause}/${state.specMapping.clauseTotal}` : '-',
+          defectsCount: triageItems.filter((i) => i.bucket === 'defect').length,
+          decisionsCount: triageItems.filter((i) => i.bucket === 'decision').length,
+          envIssuesCount: triageItems.filter((i) => i.bucket === 'env').length,
+          staleFixCount: triageItems.filter((i) => i.bucket === 'stale').length,
+          blockingBlindSpots: blindSpotItems.filter((i) => i.blocking).length,
+          mutationText: state.mutationAssessment?.weightedScore == null ? '-' : `${Math.round(state.mutationAssessment.weightedScore * 100)}%`,
+          holesCount: state.coverageHoles.length,
+          configUncoveredCount
+        }}
+      />
+
+      {/* 2. 主视图 1：计划与进度（阶段里程碑 + 规格条款映射 + 用例全景 + 环境执行 + 下一步行动） */}
+      {activeTab === 'plan' && <>
+        {l0Pending.length > 0 && <section className="border-b border-amber-200 bg-amber-50/70 px-5 py-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold text-amber-800">{t('verification.l0.needYou')}</span>
+            {l0Pending.map((item) => <button key={item.id} type="button" disabled={runningAction !== null} onClick={() => void runAction(item.id, item.prompt)} title={item.hint} className="inline-flex items-center gap-1 rounded border border-amber-300 bg-white px-2.5 py-1 text-xs font-medium text-amber-800 hover:border-amber-500 hover:bg-amber-100 disabled:opacity-50">{item.tip ? <GlossaryTip tip={item.tip}>{item.label}</GlossaryTip> : item.label}<ArrowRight size={12} /></button>)}
           </div>
-          {primaryAction && <button disabled={runningAction !== null} onClick={() => void runAction(primaryAction.id, primaryAction.prompt)} className="inline-flex h-10 shrink-0 items-center gap-2 rounded bg-zinc-900 px-4 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-50"><Play size={16} />{runningAction === primaryAction.id ? t('verification.agentRunning') : primaryAction.title}<ArrowRight size={15} /></button>}
+        </section>}
+
+        <section className="border-b border-zinc-200 bg-white px-5 py-4"><div className="mb-3 flex items-end justify-between"><div><h2 className="text-sm font-semibold">{state.waveProgress ? t('verification.steps.titleWaves') : t('verification.steps.titleLegacy')}</h2><p className="mt-1 text-xs text-zinc-500">{state.waveProgress ? t('verification.steps.subtitleWaves') : t('verification.steps.subtitleLegacy')}</p></div><span className="text-xs text-zinc-400">{t('verification.progress.nextStep')}{primaryAction?.title ?? t('verification.steps.keepEvidence')}</span></div><div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}>{steps.map((step, index) => <div key={step.id} className="relative min-w-0 border-t-2 pt-2" style={{ borderColor: step.status === 'completed' ? '#10b981' : step.status === 'blocked' ? '#ef4444' : step.status === 'running' ? '#f59e0b' : '#d4d4d8' }}><div className="flex items-center gap-1.5"><span className={`h-2 w-2 shrink-0 rounded-full ${step.status === 'completed' ? 'bg-emerald-500' : step.status === 'blocked' ? 'bg-red-500' : step.status === 'running' ? 'bg-amber-500' : 'bg-zinc-300'}`} /><strong className="truncate text-xs">{step.label}</strong>{index < steps.length - 1 && <ArrowRight size={12} className="ml-auto text-zinc-300" />}</div><div className="mt-1 truncate text-[10px] text-zinc-500" title={step.title ?? step.detail}>{step.detail}</div></div>)}</div></section>
+
+        <CasePanoramaSection state={state} scenarios={scenarioRows} runStatus={runStatus} hasDiagnostic={diagnostic !== null} />
+        <VerificationRunSection status={runStatus} />
+
+        {state.specMapping && <section className="border-b border-zinc-200 bg-white px-5 py-4"><div className="mb-3 flex items-end justify-between"><div><h2 className="text-sm font-semibold">{t('verification.mapping.title')}</h2><p className="mt-1 text-xs text-zinc-500">{t('verification.mapping.subtitle')}</p></div><span className={`text-sm font-semibold ${state.specMapping.coveredClause === state.specMapping.clauseTotal ? 'text-emerald-700' : 'text-amber-700'}`}>{t('verification.mapping.completeness', { covered: state.specMapping.coveredClause, total: state.specMapping.clauseTotal })}{typeof state.specMapping.documentaryCount === 'number' ? ` · ${t('verification.mapping.documentary', { count: state.specMapping.documentaryCount })}` : ''}</span></div>{clauseRows.length > 0 ? <div className="max-h-[28rem] overflow-auto border-y border-zinc-200"><table className="w-full table-fixed text-left text-xs"><thead className="sticky top-0 bg-zinc-50 text-zinc-500"><tr><th className="w-24 px-2 py-2 font-medium">{t('verification.mapping.colStatus')}</th><th className="w-44 px-2 py-2 font-medium">{t('verification.mapping.colClauseId')}</th><th className="px-2 py-2 font-medium">{t('verification.mapping.colClause')}</th></tr></thead><tbody>{clauseRows.map((clause) => { const badge = CLAUSE_STATUS_LABELS[clause.status]; return <tr key={clause.specId} className="border-t border-zinc-100 align-top"><td className="px-2 py-1.5"><span className={`inline-block px-1.5 py-0.5 text-[10px] font-semibold ${badge?.cls ?? 'bg-zinc-100 text-zinc-600'}`}>{badge ? t(badge.labelKey) : clause.status}</span></td><td className="px-2 py-1.5 font-mono text-zinc-700">{clause.specId}</td><td className="px-2 py-1.5 text-zinc-600" title={clause.clause}>{clause.clause}</td></tr>})}</tbody></table></div> : <div className="flex items-center gap-2 px-2 py-4 text-sm text-emerald-700"><CheckCircle2 size={16} />{t('verification.mapping.allMapped')}</div>}</section>}
+
+        <div className="grid grid-cols-[minmax(520px,1.25fr)_minmax(360px,0.75fr)] gap-px border-b border-zinc-200 bg-zinc-200">
+          <section className="bg-white p-5"><div className="mb-3"><h2 className="text-sm font-semibold">{t('verification.risks.title')}</h2><p className="mt-1 text-xs text-zinc-500">{t('verification.risks.subtitle')}</p></div><div className="divide-y divide-zinc-100 border-y border-zinc-200">{openTopRisks.map(renderRiskRow)}{openTopRisks.length === 0 && <div className="py-8 text-center text-sm text-zinc-400">{acceptedTopRisks.length > 0 ? t('verification.risks.allAccepted') : t('verification.risks.empty')}</div>}</div>{acceptedTopRisks.length > 0 && <details className="mt-3 rounded border border-zinc-200"><summary className="cursor-pointer px-3 py-2 text-xs font-medium text-zinc-600 hover:bg-zinc-50">{t('verification.risks.acceptedTitle', { count: acceptedTopRisks.length })}</summary><div className="divide-y divide-zinc-100 border-t border-zinc-200 px-3">{acceptedTopRisks.map(renderRiskRow)}</div></details>}</section>
+          <section className="bg-white p-5"><div className="mb-3"><h2 className="text-sm font-semibold">{t('verification.actions.title')}</h2><p className="mt-1 text-xs text-zinc-500">{t('verification.actions.subtitle')}</p></div><div className="divide-y divide-zinc-100 border-y border-zinc-200">{actions.map((action) => <button key={action.id} disabled={runningAction !== null} onClick={() => void runAction(action.id, action.prompt)} className="flex w-full items-start gap-3 py-3 text-left hover:bg-zinc-50 disabled:opacity-50"><span className={`mt-0.5 px-1.5 py-0.5 text-[10px] font-semibold ${action.priority === 'P0' ? 'bg-red-100 text-red-700' : action.priority === 'P1' ? 'bg-amber-100 text-amber-700' : 'bg-zinc-100 text-zinc-600'}`}>{action.priority}</span><span className="min-w-0 flex-1"><strong className="block text-xs text-zinc-800">{action.title}</strong><span className="mt-1 block text-[11px] text-zinc-500">{action.detail}</span></span><ArrowRight size={14} className="mt-1 shrink-0 text-zinc-400" /></button>)}</div></section>
         </div>
-        {actionMessage && <div className="mt-3 border-t border-black/10 pt-2 text-xs text-zinc-600">{actionMessage}</div>}
-        {state.closureAssessment && <div className="mt-3 grid grid-cols-2 gap-4 border-t border-black/10 pt-3 text-xs"><div><b className="text-zinc-700">{t('verification.progress.machineBlockers')}</b><div className="mt-1 space-y-1 text-zinc-600">{state.closureAssessment.blockers.slice(0, 4).map((item) => <div key={item}>• {item}</div>)}{state.closureAssessment.blockers.length === 0 && <div className="text-emerald-700">{t('verification.progress.noMachineBlockers')}</div>}</div></div><div><b className="text-zinc-700">{t('verification.progress.aigvNext')}</b><div className="mt-1 space-y-1 text-zinc-600">{state.closureAssessment.nextActions.slice(0, 4).map((item) => <div key={item}>→ {item}</div>)}</div></div></div>}
-      </section>
+      </>}
 
-      <section className="border-b border-zinc-200 bg-white px-5 py-4"><div className="mb-3 flex items-end justify-between"><div><h2 className="text-sm font-semibold">{state.waveProgress ? t('verification.steps.titleWaves') : t('verification.steps.titleLegacy')}</h2><p className="mt-1 text-xs text-zinc-500">{state.waveProgress ? t('verification.steps.subtitleWaves') : t('verification.steps.subtitleLegacy')}</p></div><span className="text-xs text-zinc-400">{t('verification.progress.nextStep')}{primaryAction?.title ?? t('verification.steps.keepEvidence')}</span></div><div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}>{steps.map((step, index) => <div key={step.id} className="relative min-w-0 border-t-2 pt-2" style={{ borderColor: step.status === 'completed' ? '#10b981' : step.status === 'blocked' ? '#ef4444' : step.status === 'running' ? '#f59e0b' : '#d4d4d8' }}><div className="flex items-center gap-1.5"><span className={`h-2 w-2 shrink-0 rounded-full ${step.status === 'completed' ? 'bg-emerald-500' : step.status === 'blocked' ? 'bg-red-500' : step.status === 'running' ? 'bg-amber-500' : 'bg-zinc-300'}`} /><strong className="truncate text-xs">{step.label}</strong>{index < steps.length - 1 && <ArrowRight size={12} className="ml-auto text-zinc-300" />}</div><div className="mt-1 truncate text-[10px] text-zinc-500" title={step.title ?? step.detail}>{step.detail}</div></div>)}</div></section>
-      {state.specMapping && <section className="border-b border-zinc-200 bg-white px-5 py-4"><div className="mb-3 flex items-end justify-between"><div><h2 className="text-sm font-semibold">{t('verification.mapping.title')}</h2><p className="mt-1 text-xs text-zinc-500">{t('verification.mapping.subtitle')}</p></div><span className={`text-sm font-semibold ${state.specMapping.coveredClause === state.specMapping.clauseTotal ? 'text-emerald-700' : 'text-amber-700'}`}>{t('verification.mapping.completeness', { covered: state.specMapping.coveredClause, total: state.specMapping.clauseTotal })}{typeof state.specMapping.documentaryCount === 'number' ? ` · ${t('verification.mapping.documentary', { count: state.specMapping.documentaryCount })}` : ''}</span></div>{clauseRows.length > 0 ? <div className="max-h-[28rem] overflow-auto border-y border-zinc-200"><table className="w-full table-fixed text-left text-xs"><thead className="sticky top-0 bg-zinc-50 text-zinc-500"><tr><th className="w-24 px-2 py-2 font-medium">{t('verification.mapping.colStatus')}</th><th className="w-44 px-2 py-2 font-medium">{t('verification.mapping.colClauseId')}</th><th className="px-2 py-2 font-medium">{t('verification.mapping.colClause')}</th></tr></thead><tbody>{clauseRows.map((clause) => { const badge = CLAUSE_STATUS_LABELS[clause.status]; return <tr key={clause.specId} className="border-t border-zinc-100 align-top"><td className="px-2 py-1.5"><span className={`inline-block px-1.5 py-0.5 text-[10px] font-semibold ${badge?.cls ?? 'bg-zinc-100 text-zinc-600'}`}>{badge ? t(badge.labelKey) : clause.status}</span></td><td className="px-2 py-1.5 font-mono text-zinc-700">{clause.specId}</td><td className="px-2 py-1.5 text-zinc-600" title={clause.clause}>{clause.clause}</td></tr>})}</tbody></table></div> : <div className="flex items-center gap-2 px-2 py-4 text-sm text-emerald-700"><CheckCircle2 size={16} />{t('verification.mapping.allMapped')}</div>}</section>}
+      {/* 3. 主视图 2：发现问题情况（四分桶 + 诊断时间线 + 根因链） */}
+      {activeTab === 'issues' && (
+        <IssuesTriageView
+          items={triageItems}
+          runningAction={runningAction}
+          onRunAction={(id, prompt) => void runAction(id, prompt)}
+          diagnosticSlot={diagnostic ? (
+            <section id="verif-diagnostic-timeline" className="scroll-mt-2 px-5 py-3">
+              <DiagnosticTimelineSection diagnostic={diagnostic} onOpenEvidence={(path) => void openDiagnosticEvidence(path)} utEscalations={utEscalationEvents} />
+            </section>
+          ) : undefined}
+          rootCauseSlot={((rootCauses?.length ?? 0) > 0 || (fixOutcomes?.length ?? 0) > 0) ? (
+            <RootCauseChainSection records={rootCauses ?? []} fixOutcomes={fixOutcomes ?? []} />
+          ) : undefined}
+        />
+      )}
 
-      <div className="grid grid-cols-[minmax(520px,1.25fr)_minmax(360px,0.75fr)] gap-px border-b border-zinc-200 bg-zinc-200">
-        <section className="bg-white p-5"><div className="mb-3"><h2 className="text-sm font-semibold">{t('verification.risks.title')}</h2><p className="mt-1 text-xs text-zinc-500">{t('verification.risks.subtitle')}</p></div><div className="divide-y divide-zinc-100 border-y border-zinc-200">{openTopRisks.map(renderRiskRow)}{openTopRisks.length === 0 && <div className="py-8 text-center text-sm text-zinc-400">{acceptedTopRisks.length > 0 ? t('verification.risks.allAccepted') : t('verification.risks.empty')}</div>}</div>{acceptedTopRisks.length > 0 && <details className="mt-3 rounded border border-zinc-200"><summary className="cursor-pointer px-3 py-2 text-xs font-medium text-zinc-600 hover:bg-zinc-50">{t('verification.risks.acceptedTitle', { count: acceptedTopRisks.length })}</summary><div className="divide-y divide-zinc-100 border-t border-zinc-200 px-3">{acceptedTopRisks.map(renderRiskRow)}</div></details>}</section>
-        <section className="bg-white p-5"><div className="mb-3"><h2 className="text-sm font-semibold">{t('verification.actions.title')}</h2><p className="mt-1 text-xs text-zinc-500">{t('verification.actions.subtitle')}</p></div><div className="divide-y divide-zinc-100 border-y border-zinc-200">{actions.map((action) => <button key={action.id} disabled={runningAction !== null} onClick={() => void runAction(action.id, action.prompt)} className="flex w-full items-start gap-3 py-3 text-left hover:bg-zinc-50 disabled:opacity-50"><span className={`mt-0.5 px-1.5 py-0.5 text-[10px] font-semibold ${action.priority === 'P0' ? 'bg-red-100 text-red-700' : action.priority === 'P1' ? 'bg-amber-100 text-amber-700' : 'bg-zinc-100 text-zinc-600'}`}>{action.priority}</span><span className="min-w-0 flex-1"><strong className="block text-xs text-zinc-800">{action.title}</strong><span className="mt-1 block text-[11px] text-zinc-500">{action.detail}</span></span><ArrowRight size={14} className="mt-1 shrink-0 text-zinc-400" /></button>)}</div></section>
-      </div>
+      {/* 4. 主视图 3：覆盖盲点分析（四维防伪雷达 + 可行动盲点聚类 + 配置覆盖 + 逐行覆盖率明细） */}
+      {activeTab === 'blindSpots' && (
+        <BlindSpotsView
+          radar={blindSpotsRadar}
+          items={blindSpotItems}
+          runningAction={runningAction}
+          onRunAction={(id, prompt) => void runAction(id, prompt)}
+          configCoverageSlot={state.configCoverage ? (
+            <ConfigCoverageSection coverage={state.configCoverage} runningAction={runningAction} onHandoff={(id, prompt) => void runAction(id, prompt)} />
+          ) : undefined}
+          coverageDetailSlot={<CoverageDetailPanel projectId={projectId} regressions={state.regressions} />}
+        />
+      )}
 
-      <section className="border-b border-zinc-200 bg-white p-5"><h2 className="text-sm font-semibold">{t('verification.blockers.title')}</h2><p className="mt-1 text-xs text-zinc-500">{t('verification.blockers.subtitle')}</p>
-        <div className="mt-4 max-h-72 overflow-auto border-y border-zinc-200">
-          {state.criticalOpen.map((id) => <div key={id} className="flex items-center gap-2 border-b border-zinc-100 px-2 py-2 text-xs"><XCircle size={14} className="text-red-500" /><strong className="font-mono text-red-700">{id}</strong><span className="text-zinc-500">{t('verification.blockers.criticalOpen')}</span></div>)}
-          {state.coverageHoles.filter((item) => item.blocking).map((hole) => <div key={hole.id} className="flex items-center gap-2 border-b border-zinc-100 px-2 py-2 text-xs"><AlertTriangle size={14} className="text-amber-500" /><strong className="font-mono text-amber-700" title={HOLE_EXPLANATIONS[hole.classification] ? t(HOLE_EXPLANATIONS[hole.classification]) : undefined}>{HOLE_LABELS[hole.classification] ? t(HOLE_LABELS[hole.classification]) : hole.classification}</strong><span className="min-w-0 flex-1 truncate text-zinc-500" title={hole.reason}>{hole.scenarioId} · {hole.reason}</span></div>)}
-          {(state.residualRiskRegister ?? []).filter((item) => item.approvalRequired && !item.approved).map((risk) => <div key={risk.id} className="flex items-center gap-2 border-b border-zinc-100 px-2 py-2 text-xs" title={t('verification.terms.residualPending')}><AlertTriangle size={14} className="text-violet-500" /><strong className="font-mono text-violet-700">{risk.id}</strong><span className="min-w-0 flex-1 truncate text-zinc-500" title={risk.impact}>{risk.title} · {t('verification.blockers.notApproved')}</span></div>)}
-          {summary.blockers === 0 && <div className="flex items-center gap-2 px-2 py-6 text-sm text-emerald-700"><CheckCircle2 size={16} />{t('verification.blockers.empty')}</div>}
-        </div>
-      </section>
+      {/* 5. 审计与原始证据抽屉：收纳底层元数据、九项历史指标、模块策略、风险热区与原始阻断表 */}
+      <AuditDrawer open={auditOpen} onClose={() => setAuditOpen(false)}>
+        <section className="border-b border-zinc-200 bg-white p-5"><h2 className="text-sm font-semibold">{t('verification.blockers.title')}</h2><p className="mt-1 text-xs text-zinc-500">{t('verification.blockers.subtitle')}</p>
+          <div className="mt-4 max-h-72 overflow-auto border-y border-zinc-200">
+            {state.criticalOpen.map((id) => <div key={id} className="flex items-center gap-2 border-b border-zinc-100 px-2 py-2 text-xs"><XCircle size={14} className="text-red-500" /><strong className="font-mono text-red-700">{id}</strong><span className="text-zinc-500">{t('verification.blockers.criticalOpen')}</span></div>)}
+            {state.coverageHoles.filter((item) => item.blocking).map((hole) => <div key={hole.id} className="flex items-center gap-2 border-b border-zinc-100 px-2 py-2 text-xs"><AlertTriangle size={14} className="text-amber-500" /><strong className="font-mono text-amber-700" title={HOLE_EXPLANATIONS[hole.classification] ? t(HOLE_EXPLANATIONS[hole.classification]) : undefined}>{HOLE_LABELS[hole.classification] ? t(HOLE_LABELS[hole.classification]) : hole.classification}</strong><span className="min-w-0 flex-1 truncate text-zinc-500" title={hole.reason}>{hole.scenarioId} · {hole.reason}</span></div>)}
+            {(state.residualRiskRegister ?? []).filter((item) => item.approvalRequired && !item.approved).map((risk) => <div key={risk.id} className="flex items-center gap-2 border-b border-zinc-100 px-2 py-2 text-xs" title={t('verification.terms.residualPending')}><AlertTriangle size={14} className="text-violet-500" /><strong className="font-mono text-violet-700">{risk.id}</strong><span className="min-w-0 flex-1 truncate text-zinc-500" title={risk.impact}>{risk.title} · {t('verification.blockers.notApproved')}</span></div>)}
+            {summary.blockers === 0 && <div className="flex items-center gap-2 px-2 py-6 text-sm text-emerald-700"><CheckCircle2 size={16} />{t('verification.blockers.empty')}</div>}
+          </div>
+        </section>
 
-      {/* 根因链（方案 C 批 3 §4.2）：假设提出/证伪/确认链 + confirmed 条目的修复判定徽标；有记录或修复判定时才渲染，避免空态刷屏 */}
-      {((rootCauses?.length ?? 0) > 0 || (fixOutcomes?.length ?? 0) > 0) && <section className="border-b border-zinc-200 bg-white p-5">
-        <RootCauseChainSection records={rootCauses ?? []} fixOutcomes={fixOutcomes ?? []} />
-      </section>}
+        <TechnicalDetailsSection count={l2Count}>
+          {state.verificationSpace && <CollapsibleSection title={t('verification.space.title')} aside={<span className="font-mono text-[10px] text-zinc-400">{state.verificationSpace.snapshotId}</span>}>
+            <div className="grid grid-cols-[1.3fr_repeat(6,minmax(80px,0.7fr))] bg-zinc-900 px-5 py-3 text-white"><div className="min-w-0"><div className="text-[10px] text-zinc-400">Verification Space Snapshot</div><div className="truncate font-mono text-xs text-emerald-300">{state.verificationSpace.snapshotId}</div><div className="mt-1 text-[10px] text-zinc-400">{t('verification.space.round', { round: state.explorationRound?.roundId ?? '-', selected: state.explorationRound?.selectedScenarioIds.length ?? 0, cost: state.explorationRound?.expectedCostSeconds ?? 0 })}</div><div title={state.explorationHistory?.saturation.status === 'EMPIRICALLY_SATURATED' ? t('verification.terms.explorationSaturated') : undefined} className={`mt-1 text-[10px] ${state.explorationHistory?.saturation.status === 'STALLED' ? 'text-red-300' : state.explorationHistory?.saturation.status === 'EMPIRICALLY_SATURATED' ? 'text-emerald-300' : 'text-amber-300'}`}>{t('verification.space.exploration', { status: state.explorationHistory?.saturation.status ?? t('verification.space.statusNone'), explanation: state.explorationHistory?.saturation.explanation ?? t('verification.space.explanationNone') })}</div></div>{[[t('verification.space.candidates'), state.verificationSpace.candidateCount], ['Negative', state.verificationSpace.negativeCount], ['Feature', state.verificationSpace.dimensions.features], ['Boundary', state.verificationSpace.dimensions.boundaries], ['Interaction', state.verificationSpace.dimensions.interactions], ['State', state.verificationSpace.dimensions.systemStates]].map(([label, value]) => <div key={String(label)} className="border-l border-zinc-700 px-3"><div className="text-[10px] text-zinc-400">{label}</div><div className="mt-1 text-lg font-semibold">{value}</div></div>)}</div>
+          </CollapsibleSection>}
 
-      <TechnicalDetailsSection count={l2Count}>
-      {state.verificationSpace && <CollapsibleSection title={t('verification.space.title')} aside={<span className="font-mono text-[10px] text-zinc-400">{state.verificationSpace.snapshotId}</span>}>
-        <div className="grid grid-cols-[1.3fr_repeat(6,minmax(80px,0.7fr))] bg-zinc-900 px-5 py-3 text-white"><div className="min-w-0"><div className="text-[10px] text-zinc-400">Verification Space Snapshot</div><div className="truncate font-mono text-xs text-emerald-300">{state.verificationSpace.snapshotId}</div><div className="mt-1 text-[10px] text-zinc-400">{t('verification.space.round', { round: state.explorationRound?.roundId ?? '-', selected: state.explorationRound?.selectedScenarioIds.length ?? 0, cost: state.explorationRound?.expectedCostSeconds ?? 0 })}</div><div title={state.explorationHistory?.saturation.status === 'EMPIRICALLY_SATURATED' ? t('verification.terms.explorationSaturated') : undefined} className={`mt-1 text-[10px] ${state.explorationHistory?.saturation.status === 'STALLED' ? 'text-red-300' : state.explorationHistory?.saturation.status === 'EMPIRICALLY_SATURATED' ? 'text-emerald-300' : 'text-amber-300'}`}>{t('verification.space.exploration', { status: state.explorationHistory?.saturation.status ?? t('verification.space.statusNone'), explanation: state.explorationHistory?.saturation.explanation ?? t('verification.space.explanationNone') })}</div></div>{[[t('verification.space.candidates'), state.verificationSpace.candidateCount], ['Negative', state.verificationSpace.negativeCount], ['Feature', state.verificationSpace.dimensions.features], ['Boundary', state.verificationSpace.dimensions.boundaries], ['Interaction', state.verificationSpace.dimensions.interactions], ['State', state.verificationSpace.dimensions.systemStates]].map(([label, value]) => <div key={String(label)} className="border-l border-zinc-700 px-3"><div className="text-[10px] text-zinc-400">{label}</div><div className="mt-1 text-lg font-semibold">{value}</div></div>)}</div>
-      </CollapsibleSection>}
+          <section className="grid grid-cols-3 border-b border-zinc-200 bg-white py-4 sm:grid-cols-9">
+            <Metric label={t('verification.metrics.overall')} value={signoff.label} detail={signoff.detail} tone={signoff.tone} />
+            <Metric label={t('verification.metrics.intentClosure')} value={`${summary.closure}%`} detail={t('verification.metrics.intentClosureDetail', { closed: summary.closed, intents: summary.intents })} tone={summary.closure === 100 ? 'good' : summary.closure >= 80 ? 'warn' : 'bad'} />
+            <Metric label={t('verification.metrics.criticalClosure')} hint={t('verification.terms.impactUnknown')} value={state.closureAssessment ? `${state.closureAssessment.metrics.criticalClosurePercent}%` : state.criticalOpen.length} detail={state.closureAssessment ? t('verification.metrics.criticalDetail', { closed: state.closureAssessment.metrics.criticalClosed, total: state.closureAssessment.metrics.criticalTotal }) : t('verification.metrics.criticalOpen')} tone={state.closureAssessment ? (state.closureAssessment.metrics.criticalClosurePercent === 100 ? 'good' : 'bad') : state.criticalOpen.length ? 'bad' : 'good'} />
+            <Metric label={t('verification.metrics.specGap')} value={state.specGaps.length} detail={t('verification.metrics.highConfidence', { count: summary.highGaps })} tone={summary.highGaps ? 'warn' : 'good'} />
+            <Metric label={t('verification.metrics.coverageHole')} value={state.coverageHoles.length} detail={t('verification.metrics.blocking', { count: summary.blockingHoles })} tone={summary.blockingHoles ? 'bad' : 'good'} />
+            <Metric label={t('verification.metrics.multiOracle')} value={state.multiOracle ? `${state.multiOracle.assessments.filter((item) => item.status === 'PASS').length}/${state.multiOracle.assessments.length}` : '-'} detail={state.multiOracle ? t('verification.metrics.oracleDetail', { insufficient: state.multiOracle.criticalInsufficient.length, conflicts: state.multiOracle.conflicts.length }) : t('verification.metrics.legacy')} tone={state.multiOracle && state.multiOracle.criticalInsufficient.length === 0 && state.multiOracle.conflicts.length === 0 ? 'good' : 'bad'} />
+            <Metric label={t('verification.metrics.mutation')} hint={t('verification.terms.mutationSurvived')} value={state.mutationAssessment?.weightedScore == null ? '-' : `${Math.round(state.mutationAssessment.weightedScore * 100)}%`} detail={state.mutationAssessment ? t('verification.metrics.mutationDetail', { killed: state.mutationAssessment.killedCount, valid: state.mutationAssessment.validCount, status: state.mutationAssessment.status }) : t('verification.metrics.noResult')} tone={state.mutationAssessment?.status === 'PASS' ? 'good' : 'bad'} />
+            <Metric label={t('verification.metrics.formal')} value={state.formalResults.length} detail={t('verification.metrics.formalFailed', { count: summary.failedFormal })} tone={summary.failedFormal ? 'bad' : 'good'} />
+            <Metric label={t('verification.metrics.regression')} value={state.regressions.length} detail={t('verification.metrics.regressionFailed', { count: summary.failedRegression })} tone={summary.failedRegression ? 'bad' : 'good'} />
+          </section>
 
-      <section className="grid grid-cols-9 border-b border-zinc-200 bg-white py-4">
-        <Metric label={t('verification.metrics.overall')} value={signoff.label} detail={signoff.detail} tone={signoff.tone} />
-        <Metric label={t('verification.metrics.intentClosure')} value={`${summary.closure}%`} detail={t('verification.metrics.intentClosureDetail', { closed: summary.closed, intents: summary.intents })} tone={summary.closure === 100 ? 'good' : summary.closure >= 80 ? 'warn' : 'bad'} />
-        <Metric label={t('verification.metrics.criticalClosure')} hint={t('verification.terms.impactUnknown')} value={state.closureAssessment ? `${state.closureAssessment.metrics.criticalClosurePercent}%` : state.criticalOpen.length} detail={state.closureAssessment ? t('verification.metrics.criticalDetail', { closed: state.closureAssessment.metrics.criticalClosed, total: state.closureAssessment.metrics.criticalTotal }) : t('verification.metrics.criticalOpen')} tone={state.closureAssessment ? (state.closureAssessment.metrics.criticalClosurePercent === 100 ? 'good' : 'bad') : state.criticalOpen.length ? 'bad' : 'good'} />
-        <Metric label={t('verification.metrics.specGap')} value={state.specGaps.length} detail={t('verification.metrics.highConfidence', { count: summary.highGaps })} tone={summary.highGaps ? 'warn' : 'good'} />
-        <Metric label={t('verification.metrics.coverageHole')} value={state.coverageHoles.length} detail={t('verification.metrics.blocking', { count: summary.blockingHoles })} tone={summary.blockingHoles ? 'bad' : 'good'} />
-        <Metric label={t('verification.metrics.multiOracle')} value={state.multiOracle ? `${state.multiOracle.assessments.filter((item) => item.status === 'PASS').length}/${state.multiOracle.assessments.length}` : '-'} detail={state.multiOracle ? t('verification.metrics.oracleDetail', { insufficient: state.multiOracle.criticalInsufficient.length, conflicts: state.multiOracle.conflicts.length }) : t('verification.metrics.legacy')} tone={state.multiOracle && state.multiOracle.criticalInsufficient.length === 0 && state.multiOracle.conflicts.length === 0 ? 'good' : 'bad'} />
-        <Metric label={t('verification.metrics.mutation')} hint={t('verification.terms.mutationSurvived')} value={state.mutationAssessment?.weightedScore == null ? '-' : `${Math.round(state.mutationAssessment.weightedScore * 100)}%`} detail={state.mutationAssessment ? t('verification.metrics.mutationDetail', { killed: state.mutationAssessment.killedCount, valid: state.mutationAssessment.validCount, status: state.mutationAssessment.status }) : t('verification.metrics.noResult')} tone={state.mutationAssessment?.status === 'PASS' ? 'good' : 'bad'} />
-        <Metric label={t('verification.metrics.formal')} value={state.formalResults.length} detail={t('verification.metrics.formalFailed', { count: summary.failedFormal })} tone={summary.failedFormal ? 'bad' : 'good'} />
-        <Metric label={t('verification.metrics.regression')} value={state.regressions.length} detail={t('verification.metrics.regressionFailed', { count: summary.failedRegression })} tone={summary.failedRegression ? 'bad' : 'good'} />
-      </section>
+          {state.moduleVerificationStrategy && (() => {
+            const plans = state.moduleVerificationStrategy.modules.map((plan) => ({ ...plan, levelNorm: normalizeModuleVerificationLevel(plan.level) }))
+            const activeEscalationByModule = new Map((state.utEscalations ?? []).filter((item) => item.status === 'active').map((item) => [item.module, item]))
+            const countOf = (level: ModuleVerificationLevel): number => plans.filter((plan) => plan.levelNorm === level).length
+            const signoffStatusLabel = state.closureAssessment?.status === 'READY_FOR_HUMAN_SIGNOFF' ? t('verification.signoff.awaitingHumanLabel') : state.closureAssessment?.status === 'CONDITIONALLY_READY' ? t('verification.signoff.conditionalLabel', { count: (state.closureAssessment.residualRisks.length + state.closureAssessment.warnings.length) }) : state.closureAssessment?.status === 'NOT_READY' ? t('verification.signoff.notReadyLabel', { count: state.closureAssessment.blockers.length }) : t('verification.signoff.noDataLabel')
+            return <CollapsibleSection title={t('verification.strategy.title')} subtitle={t('verification.strategy.subtitle')} aside={<span className="flex gap-4 text-[11px]"><span>{t('verification.strategy.countTop')} <b className="text-emerald-700">{countOf('TOP_SIGNOFF')}</b></span><span>{t('verification.strategy.countException')} <b className="text-amber-700">{countOf('UT_EXCEPTION')}</b></span><span>{t('verification.strategy.countCovered')} <b className="text-zinc-700">{countOf('COVERED_BY_TOP')}</b></span></span>}>
+              <div className="p-5 pt-4"><div className="max-h-96 overflow-auto border-y border-zinc-200"><table className="w-full table-fixed text-left text-[11px]"><thead className="sticky top-0 bg-zinc-50 text-zinc-500"><tr><th className="w-44 px-2 py-2 font-medium">{t('verification.strategy.colModule')}</th><th className="w-32 px-2 py-2 font-medium">{t('verification.strategy.colLevel')}</th><th className="w-28 px-2 py-2 font-medium">{t('verification.strategy.colRole')}</th><th className="w-60 px-2 py-2 font-medium">{t('verification.strategy.colOracle')}</th><th className="px-2 py-2 font-medium">{t('verification.strategy.colGolden')}</th></tr></thead><tbody>{plans.map((plan) => {
+                const escalation = plan.levelNorm === 'UT_EXCEPTION' ? activeEscalationByModule.get(plan.module) : undefined
+                const escalationTitle = escalation ? `${t('verification.strategy.utExceptionBadgeHint')}\n${t('verification.strategy.utExceptionReason')}${escalation.reason}${escalation.rootCauseId ? `\n${t('verification.strategy.utExceptionRootCause')}${escalation.rootCauseId}` : ''}` : t('verification.strategy.levelUtExceptionHint')
+                return <tr key={plan.module} className="border-t border-zinc-100 align-top"><td className="px-2 py-2"><strong className="font-mono text-zinc-800">{plan.module}</strong><div className="mt-1 text-[10px] text-zinc-400">{plan.standaloneTestbench ? t('verification.strategy.standaloneTb') : t('verification.strategy.reuseTop')}</div></td><td className="px-2 py-2">{plan.levelNorm === 'TOP_SIGNOFF'
+                  ? <span className="px-1.5 py-0.5 font-semibold bg-emerald-100 text-emerald-700" title={t('verification.strategy.levelTopSignoffHint')}>{t('verification.strategy.levelTopSignoff')}</span>
+                  : plan.levelNorm === 'UT_EXCEPTION'
+                    ? <span className="px-1.5 py-0.5 font-semibold bg-amber-100 text-amber-700" title={escalationTitle}>{t('verification.strategy.levelUtException')}</span>
+                    : <span className="px-1.5 py-0.5 font-semibold bg-zinc-100 text-zinc-600" title={t('verification.strategy.levelCoveredHint')}>{t('verification.strategy.levelCovered')}</span>}{plan.levelNorm === 'TOP_SIGNOFF' && <div className="mt-1 text-[10px] text-emerald-700" title={t('verification.strategy.topSignoffStatusHint')}>{t('verification.strategy.topSignoffStatus', { status: signoffStatusLabel })}</div>}</td><td className="px-2 py-2 text-zinc-600"><div>{plan.role}</div><div className="mt-1 font-mono text-zinc-400">{plan.riskScore.toFixed(3)}</div></td><td className="px-2 py-2 text-zinc-600">{plan.oracleStrategies.length ? plan.oracleStrategies.join(' + ') : t('verification.strategy.staticRules')}</td><td className="px-2 py-2"><div className={plan.goldenModel.recommendation === 'RECOMMENDED' ? 'font-semibold text-emerald-700' : plan.goldenModel.recommendation === 'OPTIONAL' ? 'font-medium text-amber-700' : 'text-zinc-500'}>{plan.goldenModel.recommendation}</div><div className="mt-1 text-zinc-500">{plan.goldenModel.rationale}</div><div className="mt-1 text-[10px] text-zinc-400">{plan.reasons.join(' ')}</div></td></tr>
+              })}</tbody></table></div></div>
+            </CollapsibleSection>
+          })()}
 
-      {state.moduleVerificationStrategy && (() => {
-        // 两态化展示（AIGV 修订 §7.1）：旧四级值经本地镜像映射归一；summary 计数按归一化结果重算（兼容旧文件）
-        const plans = state.moduleVerificationStrategy.modules.map((plan) => ({ ...plan, levelNorm: normalizeModuleVerificationLevel(plan.level) }))
-        const activeEscalationByModule = new Map((state.utEscalations ?? []).filter((item) => item.status === 'active').map((item) => [item.module, item]))
-        const countOf = (level: ModuleVerificationLevel): number => plans.filter((plan) => plan.levelNorm === level).length
-        const signoffStatusLabel = state.closureAssessment?.status === 'READY_FOR_HUMAN_SIGNOFF' ? t('verification.signoff.awaitingHumanLabel') : state.closureAssessment?.status === 'CONDITIONALLY_READY' ? t('verification.signoff.conditionalLabel', { count: (state.closureAssessment.residualRisks.length + state.closureAssessment.warnings.length) }) : state.closureAssessment?.status === 'NOT_READY' ? t('verification.signoff.notReadyLabel', { count: state.closureAssessment.blockers.length }) : t('verification.signoff.noDataLabel')
-        return <CollapsibleSection title={t('verification.strategy.title')} subtitle={t('verification.strategy.subtitle')} aside={<span className="flex gap-4 text-[11px]"><span>{t('verification.strategy.countTop')} <b className="text-emerald-700">{countOf('TOP_SIGNOFF')}</b></span><span>{t('verification.strategy.countException')} <b className="text-amber-700">{countOf('UT_EXCEPTION')}</b></span><span>{t('verification.strategy.countCovered')} <b className="text-zinc-700">{countOf('COVERED_BY_TOP')}</b></span></span>}>
-          <div className="p-5 pt-4"><div className="max-h-96 overflow-auto border-y border-zinc-200"><table className="w-full table-fixed text-left text-[11px]"><thead className="sticky top-0 bg-zinc-50 text-zinc-500"><tr><th className="w-44 px-2 py-2 font-medium">{t('verification.strategy.colModule')}</th><th className="w-32 px-2 py-2 font-medium">{t('verification.strategy.colLevel')}</th><th className="w-28 px-2 py-2 font-medium">{t('verification.strategy.colRole')}</th><th className="w-60 px-2 py-2 font-medium">{t('verification.strategy.colOracle')}</th><th className="px-2 py-2 font-medium">{t('verification.strategy.colGolden')}</th></tr></thead><tbody>{plans.map((plan) => {
-            const escalation = plan.levelNorm === 'UT_EXCEPTION' ? activeEscalationByModule.get(plan.module) : undefined
-            const escalationTitle = escalation ? `${t('verification.strategy.utExceptionBadgeHint')}\n${t('verification.strategy.utExceptionReason')}${escalation.reason}${escalation.rootCauseId ? `\n${t('verification.strategy.utExceptionRootCause')}${escalation.rootCauseId}` : ''}` : t('verification.strategy.levelUtExceptionHint')
-            return <tr key={plan.module} className="border-t border-zinc-100 align-top"><td className="px-2 py-2"><strong className="font-mono text-zinc-800">{plan.module}</strong><div className="mt-1 text-[10px] text-zinc-400">{plan.standaloneTestbench ? t('verification.strategy.standaloneTb') : t('verification.strategy.reuseTop')}</div></td><td className="px-2 py-2">{plan.levelNorm === 'TOP_SIGNOFF'
-              ? <span className="px-1.5 py-0.5 font-semibold bg-emerald-100 text-emerald-700" title={t('verification.strategy.levelTopSignoffHint')}>{t('verification.strategy.levelTopSignoff')}</span>
-              : plan.levelNorm === 'UT_EXCEPTION'
-                ? <span className="px-1.5 py-0.5 font-semibold bg-amber-100 text-amber-700" title={escalationTitle}>{t('verification.strategy.levelUtException')}</span>
-                : <span className="px-1.5 py-0.5 font-semibold bg-zinc-100 text-zinc-600" title={t('verification.strategy.levelCoveredHint')}>{t('verification.strategy.levelCovered')}</span>}{plan.levelNorm === 'TOP_SIGNOFF' && <div className="mt-1 text-[10px] text-emerald-700" title={t('verification.strategy.topSignoffStatusHint')}>{t('verification.strategy.topSignoffStatus', { status: signoffStatusLabel })}</div>}</td><td className="px-2 py-2 text-zinc-600"><div>{plan.role}</div><div className="mt-1 font-mono text-zinc-400">{plan.riskScore.toFixed(3)}</div></td><td className="px-2 py-2 text-zinc-600">{plan.oracleStrategies.length ? plan.oracleStrategies.join(' + ') : t('verification.strategy.staticRules')}</td><td className="px-2 py-2"><div className={plan.goldenModel.recommendation === 'RECOMMENDED' ? 'font-semibold text-emerald-700' : plan.goldenModel.recommendation === 'OPTIONAL' ? 'font-medium text-amber-700' : 'text-zinc-500'}>{plan.goldenModel.recommendation}</div><div className="mt-1 text-zinc-500">{plan.goldenModel.rationale}</div><div className="mt-1 text-[10px] text-zinc-400">{plan.reasons.join(' ')}</div></td></tr>
-          })}</tbody></table></div></div>
-        </CollapsibleSection>
-      })()}
+          <section className="border-b border-zinc-200 bg-white p-5">
+            <div className="mb-3 flex items-end justify-between gap-3">
+              <div><h2 className="text-sm font-semibold">{t('verification.moduleRisks.title')}</h2><p className="mt-1 text-xs text-zinc-500">{t('verification.moduleRisks.subtitle')}</p></div>
+              <span className="shrink-0 text-xs text-zinc-400">{t('verification.heat.count', { count: risks.length })}</span>
+            </div>
+            {moduleRiskView.rows.length === 0 ? <div className="border border-dashed border-zinc-200 py-8 text-center text-sm text-zinc-400">{t('verification.moduleRisks.empty')}</div> : <div className="divide-y divide-zinc-100 border-y border-zinc-200">
+              {moduleRiskView.rows.map((row) => {
+                const expanded = expandedModuleRisk === row.key
+                const topRisk = row.items[0]
+                const barCls = row.maxScore >= 0.7 ? 'bg-red-500' : row.maxScore >= 0.4 ? 'bg-amber-400' : 'bg-zinc-300'
+                return <div key={row.key}>
+                  <button type="button" onClick={() => setExpandedModuleRisk(expanded ? null : row.key)} title={t(expanded ? 'verification.moduleRisks.collapse' : 'verification.moduleRisks.expand')} className="flex w-full items-center gap-3 py-2 text-left hover:bg-zinc-50">
+                    <span className="w-44 shrink-0 truncate font-mono text-xs text-zinc-800" title={row.module}>{row.module}</span>
+                    <span className="flex h-3 min-w-0 flex-1 items-center"><span className={`h-3 rounded-sm ${barCls}`} style={{ width: `${Math.max(3, Math.round(row.items.length * 100 / moduleRiskView.maxCount))}%` }} /></span>
+                    <span className="w-8 shrink-0 text-right text-xs text-zinc-600">{row.items.length}</span>
+                    <span className="w-64 shrink-0 truncate text-xs text-zinc-500" title={topRisk?.title}>{topRisk?.title}</span>
+                    {expanded ? <ChevronDown size={14} className="shrink-0 text-zinc-400" /> : <ChevronRight size={14} className="shrink-0 text-zinc-400" />}
+                  </button>
+                  {expanded && <div className="divide-y divide-zinc-100 border-t border-zinc-100 bg-zinc-50/50 px-3">
+                    {row.items.map((risk) => <div key={risk.id} className="flex items-center gap-3 py-2 text-xs">
+                      <span className="min-w-0 flex-1 truncate text-zinc-700" title={risk.title}>{risk.title}</span>
+                      <span className="shrink-0 font-mono text-[10px] text-zinc-400">{risk.id}</span>
+                      <span className={`shrink-0 font-mono text-[11px] ${risk.riskScore >= 0.7 ? 'text-red-600' : risk.riskScore >= 0.4 ? 'text-amber-600' : 'text-zinc-500'}`}>{risk.riskScore.toFixed(3)}</span>
+                      <button type="button" disabled={runningAction !== null} onClick={() => void runAction(risk.id, moduleRiskPrompt(risk))} className="shrink-0 rounded border border-zinc-300 p-1.5 text-zinc-500 hover:border-emerald-500 hover:text-emerald-700 disabled:opacity-40" title={t('verification.risks.handoff')}><Wrench size={13} /></button>
+                    </div>)}
+                  </div>}
+                </div>
+              })}
+            </div>}
+          </section>
 
-      <section className="border-b border-zinc-200 bg-white p-5">
-        <div className="mb-3 flex items-end justify-between gap-3">
-          <div><h2 className="text-sm font-semibold">{t('verification.moduleRisks.title')}</h2><p className="mt-1 text-xs text-zinc-500">{t('verification.moduleRisks.subtitle')}</p></div>
-          <span className="shrink-0 text-xs text-zinc-400">{t('verification.heat.count', { count: risks.length })}</span>
-        </div>
-        {moduleRiskView.rows.length === 0 ? <div className="border border-dashed border-zinc-200 py-8 text-center text-sm text-zinc-400">{t('verification.moduleRisks.empty')}</div> : <div className="divide-y divide-zinc-100 border-y border-zinc-200">
-          {moduleRiskView.rows.map((row) => {
-            const expanded = expandedModuleRisk === row.key
-            const topRisk = row.items[0]
-            const barCls = row.maxScore >= 0.7 ? 'bg-red-500' : row.maxScore >= 0.4 ? 'bg-amber-400' : 'bg-zinc-300'
-            return <div key={row.key}>
-              <button type="button" onClick={() => setExpandedModuleRisk(expanded ? null : row.key)} title={t(expanded ? 'verification.moduleRisks.collapse' : 'verification.moduleRisks.expand')} className="flex w-full items-center gap-3 py-2 text-left hover:bg-zinc-50">
-                <span className="w-44 shrink-0 truncate font-mono text-xs text-zinc-800" title={row.module}>{row.module}</span>
-                <span className="flex h-3 min-w-0 flex-1 items-center"><span className={`h-3 rounded-sm ${barCls}`} style={{ width: `${Math.max(3, Math.round(row.items.length * 100 / moduleRiskView.maxCount))}%` }} /></span>
-                <span className="w-8 shrink-0 text-right text-xs text-zinc-600">{row.items.length}</span>
-                <span className="w-64 shrink-0 truncate text-xs text-zinc-500" title={topRisk?.title}>{topRisk?.title}</span>
-                {expanded ? <ChevronDown size={14} className="shrink-0 text-zinc-400" /> : <ChevronRight size={14} className="shrink-0 text-zinc-400" />}
-              </button>
-              {expanded && <div className="divide-y divide-zinc-100 border-t border-zinc-100 bg-zinc-50/50 px-3">
-                {row.items.map((risk) => <div key={risk.id} className="flex items-center gap-3 py-2 text-xs">
-                  <span className="min-w-0 flex-1 truncate text-zinc-700" title={risk.title}>{risk.title}</span>
-                  <span className="shrink-0 font-mono text-[10px] text-zinc-400">{risk.id}</span>
-                  <span className={`shrink-0 font-mono text-[11px] ${risk.riskScore >= 0.7 ? 'text-red-600' : risk.riskScore >= 0.4 ? 'text-amber-600' : 'text-zinc-500'}`}>{risk.riskScore.toFixed(3)}</span>
-                  <button type="button" disabled={runningAction !== null} onClick={() => void runAction(risk.id, moduleRiskPrompt(risk))} className="shrink-0 rounded border border-zinc-300 p-1.5 text-zinc-500 hover:border-emerald-500 hover:text-emerald-700 disabled:opacity-40" title={t('verification.risks.handoff')}><Wrench size={13} /></button>
+          <CollapsibleSection title={t('verification.heat.title')} subtitle={t('verification.heat.subtitle')} aside={<span className="text-xs text-zinc-400">{t('verification.heat.count', { count: risks.length })}</span>}>
+            <div className="p-5 pt-4">
+              {risks.length === 0 ? <div className="py-4 text-center text-sm text-zinc-400">{t('verification.moduleRisks.empty')}</div> : <div title={t('verification.heat.axesHint')} className="grid max-w-2xl grid-cols-[52px_repeat(5,minmax(54px,1fr))] gap-1 text-center text-[10px]">
+                <div />{HEAT_LEVEL_KEYS.map((key) => <div key={key} className="pb-1 text-zinc-400">{t(key)}</div>)}
+                {heat.map((cell, index) => <div key={index} className="contents">
+                  {cell.column === 0 && <div className="flex items-center justify-end pr-2 text-zinc-400">{t(HEAT_LEVEL_KEYS[cell.row])}</div>}
+                  <div title={cell.items.map((item) => `${item.id} ${item.title} ${item.object}`).join('\n') || t('verification.heat.none')} className={`flex h-12 items-center justify-center border ${cell.items.length === 0 ? 'border-zinc-100 bg-zinc-50 text-zinc-300' : cell.items.length >= 4 ? 'border-red-500 bg-red-500 text-white' : cell.items.length >= 2 ? 'border-amber-400 bg-amber-300 text-amber-950' : 'border-emerald-300 bg-emerald-100 text-emerald-800'}`}>{cell.items.length}</div>
                 </div>)}
               </div>}
             </div>
-          })}
-        </div>}
-      </section>
+          </CollapsibleSection>
 
-      <CollapsibleSection title={t('verification.heat.title')} subtitle={t('verification.heat.subtitle')} aside={<span className="text-xs text-zinc-400">{t('verification.heat.count', { count: risks.length })}</span>}>
-        <div className="p-5 pt-4">
-          {risks.length === 0 ? <div className="py-4 text-center text-sm text-zinc-400">{t('verification.moduleRisks.empty')}</div> : <div title={t('verification.heat.axesHint')} className="grid max-w-2xl grid-cols-[52px_repeat(5,minmax(54px,1fr))] gap-1 text-center text-[10px]">
-            <div />{HEAT_LEVEL_KEYS.map((key) => <div key={key} className="pb-1 text-zinc-400">{t(key)}</div>)}
-            {heat.map((cell, index) => <div key={index} className="contents">
-              {cell.column === 0 && <div className="flex items-center justify-end pr-2 text-zinc-400">{t(HEAT_LEVEL_KEYS[cell.row])}</div>}
-              <div title={cell.items.map((item) => `${item.id} ${item.title} ${item.object}`).join('\n') || t('verification.heat.none')} className={`flex h-12 items-center justify-center border ${cell.items.length === 0 ? 'border-zinc-100 bg-zinc-50 text-zinc-300' : cell.items.length >= 4 ? 'border-red-500 bg-red-500 text-white' : cell.items.length >= 2 ? 'border-amber-400 bg-amber-300 text-amber-950' : 'border-emerald-300 bg-emerald-100 text-emerald-800'}`}>{cell.items.length}</div>
-            </div>)}
-          </div>}
-        </div>
-      </CollapsibleSection>
+          <section className="bg-white p-5"><div className="mb-3 flex items-end justify-between"><div><h2 className="text-sm font-semibold">{t('verification.intents.title')}</h2><p className="mt-1 text-xs text-zinc-500">{t('verification.intents.subtitle')}</p></div><span className="text-xs text-zinc-400">{state.verificationIntents.length > 15 ? t('verification.intents.showing', { total: state.verificationIntents.length }) : t('verification.intents.count', { total: state.verificationIntents.length })} · RTL {state.rtlHash.slice(0, 10)}</span></div>
+            <div className="max-h-[620px] overflow-auto border-y border-zinc-200">{topIntents.map((intent) => <article key={intent.id} className="border-b border-zinc-100 p-4"><div className="flex items-start gap-3"><div className="min-w-0 flex-1"><div className="flex items-center gap-2"><strong className="font-mono text-xs text-emerald-700">{intent.id}</strong><span className="font-mono text-[10px] text-zinc-400">{intent.scenarioId}</span><span className={`px-2 py-0.5 text-[10px] ${statusTone(intent.status)}`} title={intent.status === 'BLOCKED_BY_SPEC' ? t('verification.terms.blockedBySpec') : undefined}>{intent.status}</span><span className="text-[10px] text-sky-700">{intent.recommendedMethods.join(' + ')}</span></div><h3 className="mt-2 text-sm font-semibold leading-6 text-zinc-800">{intent.objective}</h3>{intent.failureMode && <p className="mt-1 text-xs text-red-700"><b>{t('verification.intents.failureMode')}</b>{intent.failureMode}</p>}</div><span className="font-mono text-xs text-zinc-500">P={intent.priority.toFixed(3)}</span></div><div className="mt-3 grid grid-cols-3 gap-4 text-[11px]"><div><b className="text-zinc-700">{t('verification.intents.stimulus')}</b><ol className="mt-1 list-decimal space-y-1 pl-4 text-zinc-500">{(intent.stimulusProcedure ?? intent.preconditions ?? []).map((item) => <li key={item}>{item}</li>)}</ol></div><div><b className="text-zinc-700">{t('verification.intents.observation')}</b><ul className="mt-1 list-disc space-y-1 pl-4 text-zinc-500">{(intent.observationPoints ?? []).map((item) => <li key={item}>{item}</li>)}</ul></div><div><b className="text-zinc-700">{t('verification.intents.passCriteria')}</b><ul className="mt-1 list-disc space-y-1 pl-4 text-zinc-500">{(intent.passCriteria ?? intent.expectedResults ?? []).map((item) => <li key={item}>{item}</li>)}</ul></div></div><div className="mt-3 text-[10px] text-zinc-400">{t('verification.intents.footer', { boundaries: intent.boundaries?.length ?? 0, evidence: intent.evidence.length, sources: (intent.sourceIds ?? []).join(', ') || t('verification.intents.sourcesNone') })}</div></article>)}</div>
+          </section>
 
-      <section className="bg-white p-5"><div className="mb-3 flex items-end justify-between"><div><h2 className="text-sm font-semibold">{t('verification.intents.title')}</h2><p className="mt-1 text-xs text-zinc-500">{t('verification.intents.subtitle')}</p></div><span className="text-xs text-zinc-400">{state.verificationIntents.length > 15 ? t('verification.intents.showing', { total: state.verificationIntents.length }) : t('verification.intents.count', { total: state.verificationIntents.length })} · RTL {state.rtlHash.slice(0, 10)}</span></div>
-        <div className="max-h-[620px] overflow-auto border-y border-zinc-200">{topIntents.map((intent) => <article key={intent.id} className="border-b border-zinc-100 p-4"><div className="flex items-start gap-3"><div className="min-w-0 flex-1"><div className="flex items-center gap-2"><strong className="font-mono text-xs text-emerald-700">{intent.id}</strong><span className="font-mono text-[10px] text-zinc-400">{intent.scenarioId}</span><span className={`px-2 py-0.5 text-[10px] ${statusTone(intent.status)}`} title={intent.status === 'BLOCKED_BY_SPEC' ? t('verification.terms.blockedBySpec') : undefined}>{intent.status}</span><span className="text-[10px] text-sky-700">{intent.recommendedMethods.join(' + ')}</span></div><h3 className="mt-2 text-sm font-semibold leading-6 text-zinc-800">{intent.objective}</h3>{intent.failureMode && <p className="mt-1 text-xs text-red-700"><b>{t('verification.intents.failureMode')}</b>{intent.failureMode}</p>}</div><span className="font-mono text-xs text-zinc-500">P={intent.priority.toFixed(3)}</span></div><div className="mt-3 grid grid-cols-3 gap-4 text-[11px]"><div><b className="text-zinc-700">{t('verification.intents.stimulus')}</b><ol className="mt-1 list-decimal space-y-1 pl-4 text-zinc-500">{(intent.stimulusProcedure ?? intent.preconditions ?? []).map((item) => <li key={item}>{item}</li>)}</ol></div><div><b className="text-zinc-700">{t('verification.intents.observation')}</b><ul className="mt-1 list-disc space-y-1 pl-4 text-zinc-500">{(intent.observationPoints ?? []).map((item) => <li key={item}>{item}</li>)}</ul></div><div><b className="text-zinc-700">{t('verification.intents.passCriteria')}</b><ul className="mt-1 list-disc space-y-1 pl-4 text-zinc-500">{(intent.passCriteria ?? intent.expectedResults ?? []).map((item) => <li key={item}>{item}</li>)}</ul></div></div><div className="mt-3 text-[10px] text-zinc-400">{t('verification.intents.footer', { boundaries: intent.boundaries?.length ?? 0, evidence: intent.evidence.length, sources: (intent.sourceIds ?? []).join(', ') || t('verification.intents.sourcesNone') })}</div></article>)}</div>
-      </section>
-
-      <div className="grid grid-cols-2 gap-px border-t border-zinc-200 bg-zinc-200">
-        <section className="bg-white p-5"><h2 className="text-sm font-semibold">{t('verification.gaps.title')}</h2><p className="mt-1 text-xs text-zinc-500">{t('verification.gaps.subtitle')}</p><div className="mt-3 max-h-80 overflow-auto border-y border-zinc-200">{specGaps.map((gap) => <div key={gap.id} className="border-b border-zinc-100 px-2 py-3"><div className="flex items-center gap-2"><strong className="font-mono text-xs text-amber-700">{gap.id}</strong><span className="bg-amber-50 px-2 py-0.5 text-[10px] text-amber-700">{SPEC_GAP_CATEGORY_LABELS[gap.category] ? t(SPEC_GAP_CATEGORY_LABELS[gap.category]) : gap.category}</span><span className="ml-auto text-[10px] text-zinc-400">{gap.confidence}</span></div><div className="mt-1 text-xs font-medium text-zinc-700">{gap.title}</div><div className="mt-1 text-[11px] text-zinc-500">{t('verification.gaps.impact')}{gap.impact}</div><div className="mt-1 text-[11px] text-emerald-700">{t('verification.gaps.action')}{gap.action}</div>{gap.sources?.[0] && <div className="mt-1 font-mono text-[10px] text-zinc-400">{gap.sources[0].file}{gap.sources[0].line ? `:${gap.sources[0].line}` : ''}</div>}</div>)}{specGaps.length === 0 && <div className="p-6 text-sm text-emerald-700">{t('verification.gaps.empty')}</div>}</div></section>
-        <section className="bg-white p-5"><h2 className="text-sm font-semibold">{t('verification.holes.title')}</h2><p className="mt-1 text-xs text-zinc-500">{t('verification.holes.subtitle')}{state.coverageHoles.length > 20 ? t('verification.holes.showingFirst', { total: state.coverageHoles.length }) : ''}</p><div className="mt-3 max-h-[520px] overflow-auto border-y border-zinc-200">{topHoles.map((hole) => <div key={hole.id} className="border-b border-zinc-100 px-2 py-3"><div className="flex items-center gap-2"><strong className={`text-xs ${hole.blocking ? 'text-red-700' : 'text-amber-700'}`} title={HOLE_EXPLANATIONS[hole.classification] ? t(HOLE_EXPLANATIONS[hole.classification]) : undefined}>{HOLE_LABELS[hole.classification] ? t(HOLE_LABELS[hole.classification]) : hole.classification}</strong><span className="font-mono text-[10px] text-zinc-400">{hole.scenarioId}</span><span className="ml-auto text-[10px] text-zinc-400">{hole.confidence}</span></div><div className="mt-1 text-xs font-medium text-zinc-700">{hole.missingTarget ?? hole.scenarioTitle ?? hole.reason}</div><div className="mt-2 text-[11px] text-zinc-500"><b>{t('verification.holes.stimulus')}</b>{hole.requiredStimulus?.join(t('verification.guidance.clauseJoin')) ?? hole.recommendedAction}</div><div className="mt-1 text-[11px] text-zinc-500"><b>{t('verification.holes.observation')}</b>{hole.requiredObservation?.join(t('verification.guidance.clauseJoin')) ?? t('verification.holes.observationFallback')}</div><div className="mt-1 text-[11px] text-emerald-700"><b>{t('verification.holes.closure')}</b>{hole.closureEvidence?.join(t('verification.guidance.clauseJoin')) ?? t('verification.holes.closureFallback')}</div></div>)}{state.coverageHoles.length === 0 && <div className="p-6 text-sm text-emerald-700">{t('verification.holes.empty')}</div>}</div></section>
-      </div>
-      </TechnicalDetailsSection>
-
-      {/* 配置覆盖矩阵（AIGV 修订 §7.2，L1/L2 边界、默认折叠）：引擎无数据时不渲染 */}
-      {state.configCoverage && <ConfigCoverageSection coverage={state.configCoverage} runningAction={runningAction} onHandoff={(id, prompt) => void runAction(id, prompt)} />}
-
-      <CoverageDetailPanel projectId={projectId} regressions={state.regressions} />
+          <div className="grid grid-cols-2 gap-px border-t border-zinc-200 bg-zinc-200">
+            <section className="bg-white p-5"><h2 className="text-sm font-semibold">{t('verification.gaps.title')}</h2><p className="mt-1 text-xs text-zinc-500">{t('verification.gaps.subtitle')}</p><div className="mt-3 max-h-80 overflow-auto border-y border-zinc-200">{specGaps.map((gap) => <div key={gap.id} className="border-b border-zinc-100 px-2 py-3"><div className="flex items-center gap-2"><strong className="font-mono text-xs text-amber-700">{gap.id}</strong><span className="bg-amber-50 px-2 py-0.5 text-[10px] text-amber-700">{SPEC_GAP_CATEGORY_LABELS[gap.category] ? t(SPEC_GAP_CATEGORY_LABELS[gap.category]) : gap.category}</span><span className="ml-auto text-[10px] text-zinc-400">{gap.confidence}</span></div><div className="mt-1 text-xs font-medium text-zinc-700">{gap.title}</div><div className="mt-1 text-[11px] text-zinc-500">{t('verification.gaps.impact')}{gap.impact}</div><div className="mt-1 text-[11px] text-emerald-700">{t('verification.gaps.action')}{gap.action}</div>{gap.sources?.[0] && <div className="mt-1 font-mono text-[10px] text-zinc-400">{gap.sources[0].file}{gap.sources[0].line ? `:${gap.sources[0].line}` : ''}</div>}</div>)}{specGaps.length === 0 && <div className="p-6 text-sm text-emerald-700">{t('verification.gaps.empty')}</div>}</div></section>
+            <section className="bg-white p-5"><h2 className="text-sm font-semibold">{t('verification.holes.title')}</h2><p className="mt-1 text-xs text-zinc-500">{t('verification.holes.subtitle')}{state.coverageHoles.length > 20 ? t('verification.holes.showingFirst', { total: state.coverageHoles.length }) : ''}</p><div className="mt-3 max-h-[520px] overflow-auto border-y border-zinc-200">{topHoles.map((hole) => <div key={hole.id} className="border-b border-zinc-100 px-2 py-3"><div className="flex items-center gap-2"><strong className={`text-xs ${hole.blocking ? 'text-red-700' : 'text-amber-700'}`} title={HOLE_EXPLANATIONS[hole.classification] ? t(HOLE_EXPLANATIONS[hole.classification]) : undefined}>{HOLE_LABELS[hole.classification] ? t(HOLE_LABELS[hole.classification]) : hole.classification}</strong><span className="font-mono text-[10px] text-zinc-400">{hole.scenarioId}</span><span className="ml-auto text-[10px] text-zinc-400">{hole.confidence}</span></div><div className="mt-1 text-xs font-medium text-zinc-700">{hole.missingTarget ?? hole.scenarioTitle ?? hole.reason}</div><div className="mt-2 text-[11px] text-zinc-500"><b>{t('verification.holes.stimulus')}</b>{hole.requiredStimulus?.join(t('verification.guidance.clauseJoin')) ?? hole.recommendedAction}</div><div className="mt-1 text-[11px] text-zinc-500"><b>{t('verification.holes.observation')}</b>{hole.requiredObservation?.join(t('verification.guidance.clauseJoin')) ?? t('verification.holes.observationFallback')}</div><div className="mt-1 text-[11px] text-emerald-700"><b>{t('verification.holes.closure')}</b>{hole.closureEvidence?.join(t('verification.guidance.clauseJoin')) ?? t('verification.holes.closureFallback')}</div></div>)}{state.coverageHoles.length === 0 && <div className="p-6 text-sm text-emerald-700">{t('verification.holes.empty')}</div>}</div></section>
+          </div>
+        </TechnicalDetailsSection>
+      </AuditDrawer>
 
       <footer className="flex items-center gap-5 border-t border-zinc-200 bg-zinc-100 px-5 py-2 text-[10px] text-zinc-500"><span>{t('verification.footer.generatedAt')}{new Date(state.generatedAt).toLocaleString()}</span><span>{t('verification.footer.analyzer')}{state.analyzer?.engine ?? t('verification.footer.analyzerUnknown')} {state.analyzer?.version ?? ''}</span><span>FSM {state.structuralSummary?.fsm ?? 0}</span><span>CFG {state.structuralSummary?.cfgNodes ?? 0}</span><span>COI {state.structuralSummary?.cones ?? 0}</span>{state.signoffPackage && <span className="font-mono text-emerald-700">{state.signoffPackage.packageId}</span>}{state.verificationIntents.length === 0 && <span className="text-amber-600">{t('verification.footer.legacyModel')}</span>}</footer>
     </>}
