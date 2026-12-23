@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MoonGlass v1.3.3 全方位使用手册（图文完整版）— 芯片开发全流程 AI 工作台</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --accent: #6d28d9;
+      --accent-soft: #ede9fe;
+      --accent-2: #0284c7;
+      --accent-2-soft: #e0f2fe;
+      --ok: #059669;
+      --ok-soft: #d1fae5;
+      --warn: #d97706;
+      --warn-soft: #fef3c7;
+      --danger: #dc2626;
+      --danger-soft: #fee2e2;
+      --code-bg: #1e293b;
+      --code-text: #e2e8f0;
+      --shadow: 0 1px 3px rgba(15, 23, 42, .06), 0 6px 20px rgba(15, 23, 42, .05);
+    }
+    [data-theme="dark"] {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-alt: #1e293b;
+      --border: #273449;
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+      --accent: #a78bfa;
+      --accent-soft: rgba(139, 92, 246, .18);
+      --accent-2: #38bdf8;
+      --accent-2-soft: rgba(56, 189, 248, .16);
+      --ok: #34d399;
+      --ok-soft: rgba(16, 185, 129, .18);
+      --warn: #fbbf24;
+      --warn-soft: rgba(245, 158, 11, .16);
+      --danger: #f87171;
+      --danger-soft: rgba(239, 68, 68, .18);
+      --code-bg: #020617;
+      --code-text: #e2e8f0;
+      --shadow: 0 4px 24px rgba(0, 0, 0, .4);
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.72;
+      font-size: 15px;
+    }
+    .layout { display: grid; grid-template-columns: 280px minmax(0, 1fr); min-height: 100vh; }
+    .sidebar {
+      position: sticky; top: 0; height: 100vh; overflow-y: auto;
+      background: var(--surface); border-right: 1px solid var(--border);
+      padding: 20px 16px 28px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+    .brand-logo {
+      width: 36px; height: 36px; border-radius: 10px;
+      background: linear-gradient(135deg, #6d28d9, #0284c7);
+      display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 16px;
+    }
+    .brand-title { font-weight: 700; font-size: 16px; line-height: 1.2; }
+    .brand-sub { font-size: 11px; color: var(--text-muted); }
+    .search-box {
+      width: 100%; padding: 8px 10px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--surface-alt);
+      color: var(--text); font-size: 13px; outline: none;
+    }
+    .search-box:focus { border-color: var(--accent); }
+    .nav-group { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--text-muted); margin: 10px 8px 4px; }
+    .nav-link {
+      display: block; padding: 6px 10px; border-radius: 7px; color: var(--text-muted);
+      text-decoration: none; font-size: 13px; transition: all .15s;
+    }
+    .nav-link:hover { background: var(--surface-alt); color: var(--text); }
+    .nav-link.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+    .theme-btn {
+      margin-top: auto; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface-alt); color: var(--text); cursor: pointer; font-size: 12px; font-weight: 600;
+    }
+    .main { padding: 36px 48px 80px; max-width: 1120px; width: 100%; margin: 0 auto; }
+    .hero {
+      background: linear-gradient(135deg, rgba(109,40,217,.1), rgba(2,132,199,.08));
+      border: 1px solid var(--border); border-radius: 16px; padding: 28px 32px; margin-bottom: 32px;
+      box-shadow: var(--shadow);
+    }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .badge { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+    .badge-violet { background: var(--accent-soft); color: var(--accent); }
+    .badge-sky { background: var(--accent-2-soft); color: var(--accent-2); }
+    .badge-ok { background: var(--ok-soft); color: var(--ok); }
+    .badge-warn { background: var(--warn-soft); color: var(--warn); }
+    .badge-danger { background: var(--danger-soft); color: var(--danger); }
+    h1 { margin: 0 0 10px; font-size: 30px; line-height: 1.25; }
+    h2 {
+      margin: 48px 0 16px; padding-bottom: 8px; font-size: 22px;
+      border-bottom: 2px solid var(--border); scroll-margin-top: 24px;
+    }
+    h3 { margin: 26px 0 10px; font-size: 17px; color: var(--accent); scroll-margin-top: 24px; }
+    p { margin: 0 0 12px; }
+    ul, ol { margin: 0 0 14px; padding-left: 22px; }
+    li { margin-bottom: 6px; }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13px; background: var(--surface-alt); padding: 2px 6px; border-radius: 5px;
+    }
+    pre {
+      background: var(--code-bg); color: var(--code-text); padding: 14px 16px;
+      border-radius: 10px; overflow-x: auto; font-size: 13px; line-height: 1.55; margin: 12px 0 18px;
+    }
+    pre code { background: transparent; padding: 0; color: inherit; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin: 16px 0 20px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin: 16px 0 20px; }
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      padding: 16px 18px; box-shadow: var(--shadow);
+    }
+    .card h4 { margin: 0 0 8px; font-size: 15px; }
+    .card p { font-size: 13.5px; color: var(--text-muted); margin: 0; }
+    .callout {
+      border-left: 4px solid var(--accent); background: var(--surface); border-top: 1px solid var(--border);
+      border-right: 1px solid var(--border); border-bottom: 1px solid var(--border);
+      border-radius: 0 10px 10px 0; padding: 14px 18px; margin: 16px 0 20px;
+    }
+    .callout.warn { border-left-color: var(--warn); background: var(--warn-soft); }
+    .callout.ok { border-left-color: var(--ok); background: var(--ok-soft); }
+    .callout.danger { border-left-color: var(--danger); background: var(--danger-soft); }
+    .callout-title { font-weight: 700; margin-bottom: 4px; font-size: 14px; }
+    table {
+      width: 100%; border-collapse: collapse; margin: 14px 0 22px; font-size: 13.5px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden;
+    }
+    th, td { padding: 10px 12px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+    th { background: var(--surface-alt); font-weight: 700; font-size: 12.5px; color: var(--text-muted); }
+    tr:last-child td { border-bottom: none; }
+    .diagram-box {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      padding: 18px; margin: 16px 0 22px; overflow-x: auto; box-shadow: var(--shadow);
+    }
+    figure.shot {
+      margin: 18px 0 24px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: var(--shadow);
+    }
+    .shot-bar {
+      display: flex; align-items: center; gap: 6px; padding: 8px 12px;
+      background: var(--surface-alt); border-bottom: 1px solid var(--border);
+      font-size: 12px; color: var(--text-muted);
+    }
+    .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+    .dot.r { background: #ef4444; } .dot.y { background: #f59e0b; } .dot.g { background: #10b981; }
+    .shot-tip { margin-left: auto; font-size: 11px; opacity: .75; }
+    figure.shot img {
+      display: block; width: 100%; height: auto; cursor: zoom-in;
+      transition: transform .2s ease;
+    }
+    figure.shot img:hover { opacity: .97; }
+    figure.shot figcaption {
+      padding: 10px 14px; font-size: 13px; color: var(--text-muted);
+      border-top: 1px solid var(--border); background: var(--surface);
+    }
+    figure.shot figcaption strong { color: var(--text); }
+    details {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+      padding: 12px 16px; margin-bottom: 10px;
+    }
+    summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+    details[open] summary { margin-bottom: 8px; color: var(--accent); }
+    .step-list { counter-reset: step; list-style: none; padding: 0; }
+    .step-list li {
+      position: relative; padding: 12px 14px 12px 46px; margin-bottom: 10px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    }
+    .step-list li::before {
+      counter-increment: step; content: counter(step);
+      position: absolute; left: 12px; top: 12px; width: 24px; height: 24px; border-radius: 50%;
+      background: var(--accent); color: #fff; font-weight: 700; font-size: 12px;
+      display: grid; place-items: center;
+    }
+    /* Lightbox */
+    .lightbox {
+      position: fixed; inset: 0; z-index: 999; background: rgba(2, 6, 23, .88);
+      display: none; align-items: center; justify-content: center; flex-direction: column;
+      padding: 24px; cursor: zoom-out;
+    }
+    .lightbox.open { display: flex; }
+    .lightbox img { max-width: 95vw; max-height: 84vh; border-radius: 10px; box-shadow: 0 20px 60px rgba(0,0,0,.6); }
+    .lightbox-cap { margin-top: 12px; color: #e2e8f0; font-size: 14px; text-align: center; max-width: 900px; }
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: 1fr; }
+      .sidebar { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--border); }
+      .main { padding: 24px 18px 60px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-logo">MG</div>
+        <div>
+          <div class="brand-title">MoonGlass</div>
+          <div class="brand-sub">v1.3.3 图文完整使用手册</div>
+        </div>
+      </div>
+      <input id="tocSearch" class="search-box" type="search" placeholder="搜索章节或关键词…" />
+      <nav id="tocNav">
+        <div class="nav-group">起步与配置</div>
+        <a class="nav-link" href="#overview">1. 产品定位与核心理念</a>
+        <a class="nav-link" href="#quickstart">2. 首次配置（LLM 与 EDA）</a>
+        <a class="nav-link" href="#projects">3. 项目总览与工程导入</a>
+        <div class="nav-group">六阶段工程主轴</div>
+        <a class="nav-link" href="#six-phases">4. 六阶段工作流与硬门禁</a>
+        <a class="nav-link" href="#workspace-ops">5. 主工作区与会话/托管操作</a>
+        <div class="nav-group">复杂子系统专题</div>
+        <a class="nav-link" href="#complex-system">6. 复杂子系统最小化三件套</a>
+        <a class="nav-link" href="#mixed-verif">7. TOP 混模验证与防假绿门禁</a>
+        <div class="nav-group">AIGV 验证与可视化</div>
+        <a class="nav-link" href="#aigv">8. AIGV 验证运行台与自动循环</a>
+        <a class="nav-link" href="#posture">9. 验证态势全景矩阵</a>
+        <a class="nav-link" href="#design-browser">10. RTL 设计浏览器 v3</a>
+        <a class="nav-link" href="#board-dashboard">11. 项目看板与综合仪表盘</a>
+        <div class="nav-group">资产库与排障</div>
+        <a class="nav-link" href="#libraries">12. IP 智能库、工艺库与通用对话</a>
+        <a class="nav-link" href="#faq">13. 常见故障排查与最佳实践</a>
+      </nav>
+      <button id="themeToggle" class="theme-btn" type="button">切换深色 / 浅色模式</button>
+    </aside>
+
+    <main class="main">
+      <section class="hero" id="overview">
+        <div class="badges">
+          <span class="badge badge-violet">MoonGlass v1.3.3</span>
+          <span class="badge badge-sky">11 张最新实机配图</span>
+          <span class="badge badge-ok">AIGV 证据驱动验证</span>
+          <span class="badge badge-warn">复杂子系统最小化三件套</span>
+        </div>
+        <h1>MoonGlass 芯片开发全流程 AI 工作台 — 全方位使用手册</h1>
+        <p>MoonGlass 是面向 ASIC / FPGA 前端工程的桌面级 AI 工作台，将 <strong>Pi Coding Agent</strong>、<strong>开源 EDA 工具链</strong>（Verilator / Icarus / Yosys / Verible / Slang / Cocotb / SymbiYosys）、<strong>六阶段工程门禁</strong> 与 <strong>AIGV 证据驱动验证引擎</strong> 融为一体。点击任意界面截图均可放大查看高清细节。</p>
+        <div class="grid-3">
+          <div class="card">
+            <h4>证据驱动，拒绝口头 PASS</h4>
+            <p>阶段推进、仿真结论、覆盖率、死逻辑与签核均锚定磁盘真实产物与 <code>rtlHash</code>，严禁大模型自述冒充通过。</p>
+          </div>
+          <div class="card">
+            <h4>统一入口，渐进式展开</h4>
+            <p>新建项目不区分“单 IP / 集成项目”。简单 IP 六阶段顺滑走完；复杂系统在「子模块」页签按需展开独立会话、复用导入与 TOP 混模验证。</p>
+          </div>
+          <div class="card">
+            <h4>独立审查与防退化护栏</h4>
+            <p>架构一致性、RTL 语义与验证证据均由独立会话交叉审查；配合共享位域宏、死逻辑裁决与 <code>stubbed: true</code> 防假绿门禁守住质量。</p>
+          </div>
+        </div>
+      </section>
+
+      <h2 id="quickstart">2. 首次配置（LLM 服务与 EDA 工具链）</h2>
+      <p>首次打开 MoonGlass，请先进入左侧导航栏底部的 <strong>「设置」</strong>，完成大模型 Provider 与本地 EDA 工具链自检：</p>
+      <figure class="shot">
+        <div class="shot-bar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span>设置页 · LLM Provider / EDA 工具链 / 外观与性能</span><span class="shot-tip">点击放大</span></div>
+        <img src="images/v133/11-settings.png" alt="MoonGlass v1.3.3 设置页实机界面" />
+        <figcaption><strong>图 2-1 系统设置页</strong>：集中管理外观主题与中英双语、禁用硬件加速兼容开关、多 LLM Provider（支持连通性探测与默认模型选择）以及本地 EDA 工具链一键检测。</figcaption>
+      </figure>
+      <ol class="step-list">
+        <li><strong>配置大模型 Provider</strong>：添加并启用至少一个 LLM（支持 DeepSeek、火山方舟 ARK、OpenAI 兼容、Anthropic 等），填入 API Key 后点击「连通性探测」确认可用。</li>
+        <li><strong>检测与补齐 EDA 工具链</strong>：点击「重新检测」，确认 <code>slang</code>、<code>verible-verilog-lint</code>、<code>verilator</code>、<code>iverilog</code>、<code>yosys</code>、<code>python/cocotb</code> 与 <code>sby</code> 状态；缺失工具可按内置安装计划一键引导补齐。</li>
+        <li><strong>多模型角色分工建议</strong>：在项目内可将 <code>REQ_SPEC / ARCH / 独立审查 / 根因诊断</code> 分配给强推理模型，将常规用例编写分配给高性价比快模型，兼顾质量与成本。</li>
+      </ol>
+
+      <h2 id="projects">3. 项目总览与已有工程导入</h2>
+      <p>进入左侧栏 <strong>「项目」</strong>（<code>#/projects</code>），所有芯片项目以统一卡片管理，支持新建项目、导入已有工程、拖拽排序、目录迁移与全局状态监控。</p>
+      <figure class="shot">
+        <div class="shot-bar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span>项目列表 · 统一入口 / 阶段进度 / 待处理决策徽标</span><span class="shot-tip">点击放大</span></div>
+        <img src="images/v133/01-projects.jpg" alt="MoonGlass v1.3.3 项目总览界面" />
+        <figcaption><strong>图 3-1 项目总览页</strong>：单 IP 与复杂子系统采用完全统一的新建入口。每张卡片实时展示当前阶段、进度、<strong>待人工决策提醒</strong>与一键托管运行状态。</figcaption>
+      </figure>
+      <div class="grid-2">
+        <div class="card">
+          <h4>已有工程智能识别与导入</h4>
+          <p>新建项目时指定已有目录，<code>ProjectImportAnalyzer</code> 会自动扫描其中的需求/架构/RTL/验证文件，支持直接从 <code>RTL</code> 或 <code>VERIF</code> 等中间阶段接手继续推进。</p>
+        </div>
+        <div class="card">
+          <h4>工作区目录建议</h4>
+          <p>Windows 环境下强烈建议将芯片工作区放置在<strong>纯 ASCII 无空格路径</strong>（如 <code>D:\Projects\rtl_lib\MyIP</code>），彻底规避底层 MinGW / Verilator 路径编码隐患。</p>
+        </div>
+      </div>
+
+      <h2 id="six-phases">4. 六阶段工作流与硬门禁</h2>
+      <p>MoonGlass 将芯片前端开发收敛为 6 个受控阶段，每个阶段出口均由 <code>PhaseEngine</code> 执行确定性自动门禁检查：</p>
+      <div class="diagram-box">
+        <svg viewBox="0 0 920 106" width="100%" height="106" role="img" aria-label="MoonGlass 六阶段流程图">
+          <defs>
+            <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#6d28d9" />
+            </marker>
+          </defs>
+          <g font-family="sans-serif" text-anchor="middle">
+            <rect x="8" y="18" width="132" height="68" rx="10" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.5"/>
+            <text x="74" y="46" font-size="13" font-weight="700" fill="#4c1d95">1. REQ_SPEC</text>
+            <text x="74" y="66" font-size="11" fill="#5b21b6">需求 / 规格 / RTM</text>
+            <line x1="140" y1="52" x2="162" y2="52" stroke="#6d28d9" stroke-width="2" marker-end="url(#arr)"/>
+
+            <rect x="164" y="18" width="132" height="68" rx="10" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.5"/>
+            <text x="230" y="46" font-size="13" font-weight="700" fill="#4c1d95">2. ARCH</text>
+            <text x="230" y="66" font-size="11" fill="#5b21b6">架构 / 微架构 / 评审</text>
+            <line x1="296" y1="52" x2="318" y2="52" stroke="#6d28d9" stroke-width="2" marker-end="url(#arr)"/>
+
+            <rect x="320" y="18" width="132" height="68" rx="10" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+            <text x="386" y="46" font-size="13" font-weight="700" fill="#0c4a6e">3. RTL</text>
+            <text x="386" y="66" font-size="11" fill="#0369a1">编码 / Lint / 死逻辑</text>
+            <line x1="452" y1="52" x2="474" y2="52" stroke="#6d28d9" stroke-width="2" marker-end="url(#arr)"/>
+
+            <rect x="476" y="18" width="132" height="68" rx="10" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+            <text x="542" y="46" font-size="13" font-weight="700" fill="#0c4a6e">4. VERIF</text>
+            <text x="542" y="66" font-size="11" fill="#0369a1">AIGV 闭环 / 混模</text>
+            <line x1="608" y1="52" x2="630" y2="52" stroke="#6d28d9" stroke-width="2" marker-end="url(#arr)"/>
+
+            <rect x="632" y="18" width="132" height="68" rx="10" fill="#d1fae5" stroke="#059669" stroke-width="1.5"/>
+            <text x="698" y="46" font-size="13" font-weight="700" fill="#065f46">5. QA</text>
+            <text x="698" y="66" font-size="11" fill="#047857">终审 / CDC / 完备性</text>
+            <line x1="764" y1="52" x2="786" y2="52" stroke="#6d28d9" stroke-width="2" marker-end="url(#arr)"/>
+
+            <rect x="788" y="18" width="124" height="68" rx="10" fill="#d1fae5" stroke="#059669" stroke-width="1.5"/>
+            <text x="850" y="46" font-size="13" font-weight="700" fill="#065f46">6. SYNTH</text>
+            <text x="850" y="66" font-size="11" fill="#047857">Yosys 综合 / PPA</text>
+          </g>
+        </svg>
+      </div>
+      <table>
+        <thead>
+          <tr><th>阶段</th><th>核心产物</th><th>关键自动门禁与独立审查</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>REQ_SPEC</code></td><td><code>docs/01_project/</code>、<code>docs/02_requirements/</code></td><td>需求 ID 可解析、规格文档可用、需求-规格追溯矩阵（RTM）完备</td></tr>
+          <tr><td><code>ARCH</code></td><td><code>docs/03_design/architecture.md</code>、<code>microarchitecture.md</code>、<code>clock_reset.md</code>、<code>interface_spec.md</code></td><td>框图可解析、接口清单非空、复杂度超阈值必选微架构文档、<strong>独立架构一致性评审</strong></td></tr>
+          <tr><td><code>RTL</code></td><td><code>rtl/*.v</code>、<code>rtl/design.json</code>、<code>rtl/filelist.f</code>、<code>rtl/*_defs.vh</code></td><td>Verilator/Verible 联合 Lint 零 Error、端口一致性、<code>check_dead_logic</code> 死逻辑裁决、<strong>独立 RTL 语义审查</strong></td></tr>
+          <tr><td><code>VERIF</code></td><td><code>verification/&lt;top&gt;_tb/</code>、<code>verification/results/</code></td><td><strong>无未清空行为替身</strong>（<code>no-active-stub-overrides</code>）、行 ≥90% / 条件 ≥85% / 功能 ≥80%、仿真 PASS、Scenario 闭环、独立证据审查</td></tr>
+          <tr><td><code>QA</code></td><td><code>rtlqa/review/</code>、QA 终审报告</td><td>无未清空替身、Lint 零 Error、Yosys 可综合、CDC 扫描、语义与验证完备性终审、死逻辑已裁决</td></tr>
+          <tr><td><code>SYNTH</code></td><td><code>imp/constraints/*.sdc</code>、<code>imp/synthesis/*_netlist.v</code></td><td>Yosys 门级综合、标准单元面积/时序与 SRAM 宏分项 PPA 报告</td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="workspace-ops">5. 主工作区与会话、托管、变更操作</h2>
+      <p>点击任意项目卡片进入核心工作区（<code>#/workspace/$projectId</code>），这里是日常芯片设计与验证的主战场：</p>
+      <figure class="shot">
+        <div class="shot-bar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span>主工作区 · 六阶段导航 / 文件树 / 会话标签 / 一键托管</span><span class="shot-tip">点击放大</span></div>
+        <img src="images/v133/02-workspace-chat.png" alt="MoonGlass v1.3.3 主工作区界面" />
+        <figcaption><strong>图 5-1 六阶段主工作区（以 MoonGlass_SEC 为例）</strong>：顶部集成六阶段进度条、一键托管、发起变更、仪表盘与设计浏览器入口；左侧为实时项目文件树；中间主区并排提供「子模块」「对话（含多会话标签）」及内置 Monaco 代码/Markdown 查看器。</figcaption>
+      </figure>
+      <div class="grid-2">
+        <div class="card">
+          <h4>三类会话与上下文管理</h4>
+          <p>每个阶段拥有独立主会话（不跨阶段混杂历史）；点击对话栏 <code>+</code> 可开<strong>平行会话</strong>或<strong>任务会话</strong>（零历史继承）。当上下文占用接近阈值时，系统提供一键「压缩摘要并开新任务会话」。</p>
+        </div>
+        <div class="card">
+          <h4>一键托管与工程变更</h4>
+          <p>点击顶部「一键托管」可设定终点阶段自动串行推进与运行验证循环；中途需要改规格或接口时，使用「发起变更」生成变更单，并自动检测上游产物漂移、支持按阶段安全重置。</p>
+        </div>
+      </div>
+
+      <h2 id="complex-system">6. 复杂子系统开发（v1.3.3 最小化三件套）</h2>
+      <p>当开发多模块复杂子系统（如 12 模块安全子系统 <code>MoonGlass_SEC</code> 或 NPU）时，点击主工作区顶部的紫色 <strong>「子模块」</strong> 页签，即可按需展开 v1.3.3 最小化三件套（简单单 IP 保持在「对话」页签零打扰）：</p>
+      <figure class="shot">
+        <div class="shot-bar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span>「子模块」面板 · 建议拆分 / 已有模块复用与微调 / 混模开关</span><span class="shot-tip">点击放大</span></div>
+        <img src="images/v133/03-workspace-submodules.png" alt="MoonGlass v1.3.3 子模块与混模验证面板" />
+        <figcaption><strong>图 6-1 「子模块」按需展开面板</strong>：自动识别并展示全部子模块，为高复杂度核心引擎（如 <code>sec_dma / sec_aes / sec_sm4 / sec_hash / sec_pke</code>）标出紫色 <strong>建议拆分</strong> 徽标；每张卡片支持一键「深化架构」「独立写 RTL」「生成行为模型」及 <code>Real RTL ⇄ 行为模型</code> 混模切换。</figcaption>
+      </figure>
+      <div class="grid-3">
+        <div class="card">
+          <h4>1. 重模块独立干净会话</h4>
+          <p><strong>防上下文超长导致 RTL 降级</strong>：点击卡片上的「深化架构」或「独立写 RTL」，自动创建零历史继承的任务会话并跳到「对话」页实时执行，主会话只负责轻模块与顶层集成。</p>
+        </div>
+        <div class="card">
+          <h4>2. 共享位域宏 + 边界 <code>$error</code></h4>
+          <p><strong>防跨模块接口打架</strong>：打包总线与描述符统一抽成 <code>rtl/*_defs.vh</code> 由收发双方 <code>`include</code>；关键握手/代际拍数约束直接写数行 <code>`ifdef SIMULATION</code> 的 <code>$error</code> 检查，随仿真暴露。</p>
+        </div>
+        <div class="card">
+          <h4>3. 已有模块随时复用或微调</h4>
+          <p>点击右上角「+ 添加 / 指定已有模块」或点击任意模块名，可挑选本地目录导入已有代码：支持 <strong>已完全就位·直接复用（只读）</strong> 或 <strong>基本就位·导入微调（保留写权，禁止推倒重写、仅最小 diff）</strong>。</p>
+        </div>
+      </div>
+
+      <h2 id="mixed-verif">7. TOP 混模验证与防假绿硬门禁</h2>
+      <p>复杂子系统验证坚持 <strong>TOP 优先（只维护一套权威 TOP 验证环境）</strong>，通过 <code>rtl/design.json</code> 原生 <code>stubOverrides</code> 实现复杂子模块的隔离验证与逐个 Swap-in：</p>
+      <ol class="step-list">
+        <li><strong>生成极简行为替身</strong>：对暂时需要被替代的复杂子模块点击「生成行为模型」，在 <code>rtl/stubs/&lt;mod&gt;_behav.v</code> 生成端口 100% 一致的行为级替身（未支持模式显式 <code>$fatal</code>）。</li>
+        <li><strong>一键切混模组合</strong>：在目标待测子模块卡片上点击 <strong>「仅测此模块（其余用模型）」</strong>，或手动切换各模块 <code>[ Real RTL | 行为模型 ]</code>。系统自动同步写入 <code>rtl/design.json</code> 的 <code>stubOverrides</code>（仅仿真视图生效，综合视图自动忽略）：
+<pre><code>{
+  "topModule": "sec_ss_top",
+  "filelist": "filelist.f",
+  "stubOverrides": {
+    "rtl/sec_sm4/sec_sm4.v": "rtl/stubs/sec_sm4_behav.v",
+    "rtl/sec_pke/sec_pke.v": "rtl/stubs/sec_pke_behav.v"
+  }
+}</code></pre>
+        </li>
+        <li><strong>复用 TOP 环境逐个击破 → 切回全 Real 签核</strong>：点顶部「发给 TOP 验证会话执行」集中验通当前模块，随后逐个将其他模块切回 <code>Real RTL</code>；全部通过后点「全部切回 Real（签核态）」清空 <code>stubOverrides</code> 完成最终全真回归。</li>
+      </ol>
+      <div class="callout danger">
+        <div class="callout-title">防假绿硬门禁（平台级物理拦截）</div>
+        <p style="margin:0">只要本次仿真 <code>stubOverrides</code> 非空：① <code>run_simulation</code> 产出的 <code>result.json</code> 与 <code>scenario_hits.json</code> 自动标记 <code>"stubbed": true</code>；② 引擎统计正式条款闭环与覆盖率时<strong>物理排除 <code>stubbed: true</code></strong>；③ <code>VERIF → QA</code> 与 <code>QA → SYNTH</code> 的 <code>no-active-stub-overrides</code> 门禁强制阻断，绝不允许带着替身假绿签核。</p>
+      </div>
+
+      <h2 id="aigv">8. AIGV 验证运行台与自动循环</h2>
+      <p>进入 <code>VERIF</code> 阶段后，主工作区会出现专属 <strong>「验证运行」</strong> 页签，集中管控 W0–W3 波段推进、外层自动运行循环（<code>VerifRunLoop</code>）、预算/Watchdog、独立根因修复（<code>RtlFix</code>）与人工决策审批：</p>
+      <figure class="shot">
+        <div class="shot-bar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span>验证运行台 · W0–W3 波段 / 外层自动循环 / 预算与决策账本</span><span class="shot-tip">点击放大</span></div>
+        <img src="images/v133/04-workspace-verif-run.png" alt="MoonGlass v1.3.3 VERIF 验证运行台界面" />
+        <figcaption><strong>图 8-1 AIGV 验证运行台</strong>：提供“启动自动验证循环 / 暂停 / 恢复 / 停止”单一方向盘，实时展示当前波段（W0–W3）、批次进度、Token/墙钟预算、待工程师审批的决策卡片与按需诊断 UT 入口。</figcaption>
+      </figure>
+      <table>
+        <thead>
+          <tr><th>波段</th><th>目标与核心产出</th><th>关键纪律</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>W0 规划与环境</strong></td><td>建立唯一一套 TOP Cocotb 环境（<code>verification/&lt;top&gt;_tb/</code>），登记 <code>config-space.json</code> 与高价值 <code>AGENT_INTENT</code></td><td>缺寄存器定义须报 <code>BLOCKED_BY_SPEC</code>，严禁编造</td></tr>
+          <tr><td><strong>W1 基础功能</strong></td><td>逐条跑通所有可验证规格条款的 happy path，填满规格映射矩阵</td><td><code>run_simulation</code> 自动登记 <code>scenario_hits.json</code> 并绑定当前 <code>rtlHash</code></td></tr>
+          <tr><td><strong>W2 增补与深挖</strong></td><td>按错误注入 / 边界 / 并发碰撞 / 配置点分批增补用例，分类 C1–C6 覆盖洞</td><td>失败走 L0–L5 诊断升级；根因确认后自动派发独立 <code>RtlFix</code> 修复会话并回归</td></tr>
+          <tr><td><strong>W3 签核闭环</strong></td><td>全量 <code>O0</code> 覆盖率、Formal、隔离 Mutation（<code>purpose="mutation"</code>）、独立证据审查</td><td>关键场景须多独立 Oracle PASS；最终签发由具名责任人写入 <code>signoff-approvals.json</code></td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="posture">9. 验证态势全景矩阵</h2>
+      <p>点击工作区入口或左侧栏进入 <strong>「验证态势」</strong>（<code>#/verification-posture/$projectId</code>），以可视化矩阵全局审视验证完备性与签核就绪度：</p>
+      <figure class="shot">
+        <div class="shot-bar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span>验证态势页 · 需求-场景-用例-覆盖率全景矩阵</span><span class="shot-tip">点击放大</span></div>
+        <img src="images/v133/05-verification-posture.png" alt="MoonGlass v1.3.3 验证态势全景页" />
+        <figcaption><strong>图 9-1 验证态势页</strong>：将所有需求条款、验证意图、Scenario 状态（<code>VERIFIED / FAILED / STALE / BLOCKED_BY_SPEC / WAIVED</code>）、风险寄存器与残余风险审批聚合呈现，一眼定位未闭环缺口。</figcaption>
+      </figure>
+
+      <h2 id="design-browser">10. RTL 设计浏览器 v3（Slang 前端）</h2>
+      <p>在工作区顶部点击 <strong>「RTL Design Browser」</strong>（<code>#/design-browser/$projectId</code>），无需离开 MoonGlass 即可开展类 Verdi 级别的层次浏览与跨模块信号追踪：</p>
+      <figure class="shot">
+        <div class="shot-bar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span>RTL Design Browser v3 · Slang AST 层次树 / 源码高亮 / 驱动负载追踪</span><span class="shot-tip">点击放大</span></div>
+        <img src="images/v133/06-design-browser.png" alt="MoonGlass v1.3.3 RTL 设计浏览器界面" />
+        <figcaption><strong>图 10-1 RTL 设计浏览器 v3</strong>：基于内置 <code>slang</code> Elaborated AST 解析真实实例化层次，左侧为模块树与信号列表，右侧为高亮源码，点击任意信号可一键展开跨模块 <strong>Driver（驱动源）</strong> 与 <strong>Load（负载去向）</strong> 追踪树。</figcaption>
+      </figure>
+
+      <h2 id="board-dashboard">11. 项目看板与综合仪表盘</h2>
+      <p>MoonGlass 为团队协同与里程碑评审提供了 <strong>「项目看板」</strong> 与 <strong>「项目仪表盘」</strong> 两个管理视角：</p>
+      <figure class="shot">
+        <div class="shot-bar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span>项目看板 · 六阶段任务与设计评审闭环</span><span class="shot-tip">点击放大</span></div>
+        <img src="images/v133/07-board.png" alt="MoonGlass v1.3.3 项目看板界面" />
+        <figcaption><strong>图 11-1 项目看板</strong>：集中追踪各阶段交付物状态与独立设计评审（ARCH 一致性 / RTL 语义审查）的发现处置进度（<code>fixed / waived / pending</code>）。</figcaption>
+      </figure>
+      <figure class="shot">
+        <div class="shot-bar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span>项目仪表盘 · Lint / 覆盖率 / 死逻辑 / PPA 指标汇总</span><span class="shot-tip">点击放大</span></div>
+        <img src="images/v133/08-dashboard.png" alt="MoonGlass v1.3.3 项目仪表盘界面" />
+        <figcaption><strong>图 11-2 项目仪表盘</strong>：汇总项目全周期质量与综合核心指标（Lint 零 Error、覆盖率曲线、死逻辑状态与 Yosys 门级 PPA 估算），适合阶段评审与交付汇报。</figcaption>
+      </figure>
+
+      <h2 id="libraries">12. IP 智能库、工艺库与通用对话</h2>
+      <p>除项目工作区外，左侧导航栏还提供一整套可跨项目复用的工程资产与自由工具：</p>
+      <figure class="shot">
+        <div class="shot-bar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span>IP 智能库 · 内置/自定义 IP 模板与 SRAM 三视图规范</span><span class="shot-tip">点击放大</span></div>
+        <img src="images/v133/09-ip-library.png" alt="MoonGlass v1.3.3 IP 智能库界面" />
+        <figcaption><strong>图 12-1 IP 智能库</strong>：管理常用标准外设与 SRAM 宏模板（严格遵循 <code>behavioral / blackbox / phy_template</code> 三视图分离规范），支持一键语义增强与检视复用。</figcaption>
+      </figure>
+      <figure class="shot">
+        <div class="shot-bar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span>通用 Pi 对话 · 不受六阶段门禁约束的自由工程助手</span><span class="shot-tip">点击放大</span></div>
+        <img src="images/v133/10-pi-chat.png" alt="MoonGlass v1.3.3 通用 Pi 对话界面" />
+        <figcaption><strong>图 12-2 通用 Pi 对话</strong>：脱离项目六阶段束缚，可自由指定本机任意目录开展代码阅读、算法验证、脚本编写与技术调研。</figcaption>
+      </figure>
+      <ul>
+        <li><strong>工艺库管理（<code>#/process-libraries</code>）</strong>：登记开源或目标 Liberty（<code>.lib</code>）标准单元库，供 <code>SYNTH</code> 阶段 Yosys + ABC 映射计算真实面积与时序。</li>
+        <li><strong>脚本工具 &amp; 知识库（<code>#/scripts</code>, <code>#/knowledge</code>）</strong>：运行项目级 Python 辅助脚本并沉淀跨项目芯片经验笔记；支持通过 <code>--mcp-stdio</code> 将 MoonGlass 作为 MCP Server 接入外部 IDE/Agent。</li>
+      </ul>
+
+      <h2 id="faq">13. 常见故障排查与最佳实践</h2>
+      <details open>
+        <summary>Q1：为什么 VERIF 门禁提示“覆盖率数据已过期”或“未通过 <code>no-active-stub-overrides</code>”？</summary>
+        <p>① 改动过 RTL 后当前 <code>rtlHash</code> 会更新，门禁自动过滤旧 RTL 的历史覆盖率，请重跑一次 <code>run_simulation</code> 采集最新覆盖率；② 若在「子模块」页签开启过行为替身，门禁会强制阻断假绿签核，请点击「全部切回 Real（签核态）」清空 <code>rtl/design.json</code> 的 <code>stubOverrides</code> 后重跑全真回归。</p>
+      </details>
+      <details>
+        <summary>Q2：开发大型复杂子系统时，如何避免 Agent 偷工减料把高性能架构写降级？</summary>
+        <p>核心原因是单一长会话上下文膨胀引发 Context Anxiety。请使用 v1.3.3 最小化三件套：在「子模块」页签对标了 <strong>建议拆分</strong> 的核心模块点击「深化架构」和「独立写 RTL」（每次都在干净任务会话里专注写单个模块），跨模块打包总线统一使用共享 <code>rtl/*_defs.vh</code> 位域宏。</p>
+      </details>
+      <details>
+        <summary>Q3：Windows 下偶发滚动或流式输出画面闪烁怎么办？</summary>
+        <p>进入左侧栏「设置 → 外观与性能」，勾选「禁用硬件加速」并重启 MoonGlass 即可规避特定显卡驱动与 Electron ANGLE 合成层冲突。</p>
+      </details>
+      <details>
+        <summary>Q4：Agent 在 VERIF 阶段反复修改同一 RTL 文件仍不收敛怎么办？</summary>
+        <p>暂停盲目修复循环：先增强边界 <code>$error</code> 断言、Scoreboard 日志或波形观察，或对复杂子模块启用「行为替身」隔离验证，锁定单模块根因后再恢复修复与回归。</p>
+      </details>
+
+      <footer style="margin-top:48px; padding-top:16px; border-top:1px solid var(--border); font-size:12px; color:var(--text-muted); display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+        <span>MoonGlass ASIC Design Agent · v1.3.3 全方位图文使用手册（含 11 张最新实机配图）</span>
+        <span>文档路径：docs/MoonGlass-Win64-使用手册.html</span>
+      </footer>
+    </main>
+  </div>
+
+  <div id="lightbox" class="lightbox" role="dialog" aria-modal="true">
+    <img id="lightboxImg" src="" alt="" />
+    <div id="lightboxCap" class="lightbox-cap"></div>
+  </div>
+
+  <script>
+    (function () {
+      const root = document.documentElement;
+      const btn = document.getElementById('themeToggle');
+      const saved = localStorage.getItem('mg-manual-theme');
+      if (saved === 'dark') root.setAttribute('data-theme', 'dark');
+      btn.addEventListener('click', () => {
+        const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+        root.setAttribute('data-theme', next);
+        localStorage.setItem('mg-manual-theme', next);
+      });
+
+      const search = document.getElementById('tocSearch');
+      const links = Array.from(document.querySelectorAll('#tocNav .nav-link'));
+      search.addEventListener('input', () => {
+        const q = search.value.trim().toLowerCase();
+        links.forEach((a) => {
+          const target = document.querySelector(a.getAttribute('href'));
+          const text = (a.textContent + ' ' + (target ? target.textContent : '')).toLowerCase();
+          a.style.display = !q || text.includes(q) ? 'block' : 'none';
+        });
+      });
+
+      const sections = links.map((a) => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+      const observer = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            links.forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#' + entry.target.id));
+          }
+        });
+      }, { rootMargin: '-15% 0px -70% 0px' });
+      sections.forEach((el) => observer.observe(el));
+
+      // Lightbox
+      const lb = document.getElementById('lightbox');
+      const lbImg = document.getElementById('lightboxImg');
+      const lbCap = document.getElementById('lightboxCap');
+      document.querySelectorAll('figure.shot img').forEach((img) => {
+        img.addEventListener('click', () => {
+          lbImg.src = img.src;
+          lbImg.alt = img.alt;
+          const cap = img.closest('figure')?.querySelector('figcaption')?.textContent || img.alt;
+          lbCap.textContent = cap;
+          lb.classList.add('open');
+        });
+      });
+      lb.addEventListener('click', () => lb.classList.remove('open'));
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape') lb.classList.remove('open'); });
+    })();
+  </script>
+</body>
+</html>

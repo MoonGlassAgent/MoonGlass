@@ -1545,6 +1545,22 @@ export function WorkspacePage(): React.JSX.Element {
               </div>
 
               <div className={visibleMainTab === 'subsystem' ? 'h-full min-h-0 p-3' : 'hidden'}>
+                <div className="mb-2 flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void (async () => {
+                      try {
+                        const pack = await window.moonglass.integration.exportPack(project.id)
+                        appendLog(`Integration Pack 已发布：${pack.packVersion}`)
+                      } catch (error) {
+                        appendLog(`Integration Pack 发布失败：${error instanceof Error ? error.message : String(error)}`)
+                      }
+                    })()}
+                    className="shrink-0 rounded border border-violet-300 bg-violet-50 px-2 py-1 text-xs text-violet-700 hover:bg-violet-100"
+                  >
+                    {t('integration.exportPack')}
+                  </button>
+                </div>
                 <SubsystemWorkspace
                   projectId={project.id}
                   onOpenFile={(path) => void openFile(path)}
