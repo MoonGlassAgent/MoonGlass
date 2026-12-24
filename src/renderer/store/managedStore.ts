@@ -16,25 +16,35 @@ export interface ManagedRunInfo {
   /** 托管终点阶段 */
   targetPhase: Phase
   startedAt: string
+  /** 是否已收到停止请求（跨组件重挂载共享，切离再切回后仍可停止后台循环） */
+  stopRequested?: boolean
 }
 
 interface ManagedState {
   byProject: Record<string, ManagedRunInfo>
   start: (projectId: string, targetPhase: Phase) => void
   setPhase: (projectId: string, phase: Phase) => void
+  requestStop: (projectId: string) => void
+  isStopRequested: (projectId: string) => boolean
   finish: (projectId: string) => void
 }
 
-export const useManagedStore = create<ManagedState>((set) => ({
+export const useManagedStore = create<ManagedState>((set, get) => ({
   byProject: {},
   start: (projectId, targetPhase) => set((state) => ({
-    byProject: { ...state.byProject, [projectId]: { running: true, targetPhase, startedAt: new Date().toISOString() } }
+    byProject: { ...state.byProject, [projectId]: { running: true, targetPhase, startedAt: new Date().toISOString(), stopRequested: false } }
   })),
   setPhase: (projectId, phase) => set((state) => {
     const current = state.byProject[projectId]
     if (!current) return state
     return { byProject: { ...state.byProject, [projectId]: { ...current, phase } } }
   }),
+  requestStop: (projectId) => set((state) => {
+    const current = state.byProject[projectId]
+    if (!current) return state
+    return { byProject: { ...state.byProject, [projectId]: { ...current, stopRequested: true } } }
+  }),
+  isStopRequested: (projectId) => Boolean(get().byProject[projectId]?.stopRequested),
   finish: (projectId) => set((state) => {
     if (!(projectId in state.byProject)) return state
     const next = { ...state.byProject }

@@ -8,6 +8,7 @@ import { information } from './information.ts'
 import { integration } from './integration.ts'
 import { ipLibrary } from './ipLibrary.ts'
 import { knowledge } from './knowledge.ts'
+import { pet } from './pet.ts'
 import { phaseBoard } from './phaseBoard.ts'
 import { phases } from './phases.ts'
 import { piChat } from './piChat.ts'
@@ -33,6 +34,7 @@ export const zhCN = {
   integration,
   ipLibrary,
   knowledge,
+  pet,
   phaseBoard,
   phases,
   piChat,

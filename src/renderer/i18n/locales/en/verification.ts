@@ -632,7 +632,7 @@ export const verification: VerificationMessages = {
       issuesTitle: 'Issues & Triage',
       issuesValue: '{defects} defects · {decisions} pending decisions',
       issuesClean: 'No open defects right now',
-      issuesDetail: 'Env/TB issues {env} · Pending regression {stale}',
+      issuesDetail: 'Env/TB issues {env} · Pending regression {stale} · Resolved {resolved}',
       blindSpotsTitle: 'Coverage & Blind Spots',
       blindSpotsValue: '{blocking} high-risk gaps · Mutation {mutation}',
       blindSpotsDetail: 'Coverage holes {holes} · Config misses {configUncovered}'
@@ -668,7 +668,16 @@ export const verification: VerificationMessages = {
       sourceSpecGap: 'Spec Gap',
       sourceResidual: 'Waiver Pending',
       sourceOracleConflict: 'Oracle Conflict',
-      sourceToolHole: 'Tool / Constraint Blocked'
+      sourceToolHole: 'Tool / Constraint Blocked',
+      sourceTbRootCause: 'TB / Env Root Cause',
+      resolvedTitle: 'Resolved Defect History',
+      resolvedDesc: 'Defects found and closed during verification (excluded from open defect count)',
+      resolvedEmpty: 'No resolved defect records yet',
+      resolvedCategoryRtl: 'RTL Bug',
+      resolvedCategoryTb: 'TB / Env',
+      resolvedByFix: 'Fixed & Verified',
+      resolvedByScenario: 'Scenario Closed',
+      resolvedFixPrefix: 'Fix: '
     },
     blindSpots: {
       subtitle: '4-dimension anti-false-green radar plus actionable blind-spot clusters wired directly to next steps',

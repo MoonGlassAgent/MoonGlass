@@ -178,8 +178,9 @@ const MANAGED_PHASE_PROMPTS: Record<Exclude<Phase, 'VERIF'>, string> = {
   SYNTH: '完成综合评估：检查约束，生成 SDC，执行逻辑综合，汇总网表、单元、面积和时序估算及警告；明确区分估算与正式签核。'
 }
 
-function pendingDecisionRequests(): AgentDecisionRequest[] {
-  const messages = useChatStore.getState().messages
+async function pendingDecisionRequests(projectId: string): Promise<AgentDecisionRequest[]> {
+  // 直接按 projectId 从主进程读取目标项目的真实会话消息，避免用户切到其他项目后误读前台 store 消息
+  const messages = await window.moonglass.agent.getMessages(projectId)
   const answered = new Set(messages.flatMap((message) =>
     message.decisionResponses ?? (message.decisionResponse ? [message.decisionResponse] : [])
   ).map((response) => response.requestId))
@@ -303,7 +304,9 @@ export function WorkspacePage(): React.JSX.Element {
   const [fileNotice, setFileNotice] = useState<{ ok: boolean; text: string } | null>(null)
   const [managedDialogOpen, setManagedDialogOpen] = useState(false)
   const [managedEndPhase, setManagedEndPhase] = useState<Phase>('SYNTH')
-  const [managedRunning, setManagedRunning] = useState(false)
+  const managedRunningInStore = useManagedStore((s) => Boolean(s.byProject[projectId]?.running))
+  const [managedRunningLocal, setManagedRunning] = useState(false)
+  const managedRunning = managedRunningLocal || managedRunningInStore
   const [managedSteps, setManagedSteps] = useState<ManagedStep[]>([])
   const [managedReportPath, setManagedReportPath] = useState('')
   const managedStopRef = useRef(false)
@@ -325,14 +328,19 @@ export function WorkspacePage(): React.JSX.Element {
   const [markdownPreview, setMarkdownPreview] = useState(true)
   // 验证运行数据（方案 C）：四份落盘 JSON 归一化视图，驱动修复窗口横幅
   const [verifRunData, setVerifRunData] = useState<VerifRunData | null>(null)
-  const agentStreaming = useChatStore((s) => s.streaming)
+  const agentStreaming = useChatStore((s) => (s.projectId === projectId ? s.streaming : false))
   // 切走后仍在后台执行的阶段（阶段栏据此显示运行标记）
-  const backgroundRunningPhases = useChatStore((s) => s.sessionInfo?.backgroundRunningPhases)
-  const sendAgentPrompt = useChatStore((s) => s.sendAndWait)
-  const ensureAgent = useChatStore((s) => s.ensure)
-  const abortAgent = useChatStore((s) => s.abort)
-  const startAgentTask = useChatStore((s) => s.startTask)
-  const clearAgentAfterPhasePurge = useChatStore((s) => s.clearAfterPhasePurge)
+  const backgroundRunningPhases = useChatStore((s) => (s.projectId === projectId ? s.sessionInfo?.backgroundRunningPhases : undefined))
+  const storeSendAndWait = useChatStore((s) => s.sendAndWait)
+  const storeEnsureProject = useChatStore((s) => s.ensureProject)
+  const storeAbort = useChatStore((s) => s.abort)
+  const storeStartTask = useChatStore((s) => s.startTask)
+  const storeClearAfterPhasePurge = useChatStore((s) => s.clearAfterPhasePurge)
+  const sendAgentPrompt = useCallback((text: string) => storeSendAndWait(text, undefined, projectId), [storeSendAndWait, projectId])
+  const ensureAgent = useCallback((targetId: string = projectId) => storeEnsureProject(targetId), [storeEnsureProject, projectId])
+  const abortAgent = useCallback(() => storeAbort(projectId), [storeAbort, projectId])
+  const startAgentTask = useCallback((title?: string) => storeStartTask(title, projectId), [storeStartTask, projectId])
+  const clearAgentAfterPhasePurge = useCallback(() => storeClearAfterPhasePurge(projectId), [storeClearAfterPhasePurge, projectId])
 
   const lastProjectJsonRef = useRef('')
   const reload = useCallback(async () => {
@@ -930,17 +938,20 @@ export function WorkspacePage(): React.JSX.Element {
       'RTL 修复按 L1-L4 分级：L1/L2 可直接修改并自动完成定向复现、受影响回归、全量回归和独立证据 Review；只有 L3 架构影响或 L4 规格影响才暂停确认，并将决策标题以 [L3] 或 [L4] 开头。' +
       '不得删除失败用例、削弱 Checker/Assertion/覆盖率目标、扩大无关项范围，或无规格依据修改测试预期。不得伪造 EDA 结果，不得把估算称为签核。完成后列出修改文件、影响等级、执行命令、结果和遗留风险。'
     let lastError = ''
+    const isManagedStopped = (): boolean => managedStopRef.current || useManagedStore.getState().isStopRequested(projectId)
     for (let attempt = 1; attempt <= 3; attempt += 1) {
+      if (isManagedStopped()) throw new Error('用户停止托管')
       try { await sendAgentPrompt(prompt); lastError = ''; break } catch (error) {
         lastError = error instanceof Error ? error.message : String(error)
-        if (isManagedPause(lastError) || managedStopRef.current) throw error
+        if (isManagedPause(lastError) || isManagedStopped()) throw error
         appendLog(t('workspace.log.managedRetry', { attempt, error: lastError }))
         if (attempt < 3) await wait(attempt * 1500)
       }
     }
     if (lastError) throw new Error(`Agent 重试后仍失败：${lastError}`)
     for (let round = 0; round < 6; round += 1) {
-      const pending = pendingDecisionRequests()
+      if (isManagedStopped()) throw new Error('用户停止托管')
+      const pending = await pendingDecisionRequests(projectId)
       if (pending.length === 0) return
       const highImpact = pending.filter((request) => /\[L[34]\]|架构影响|规格影响/.test(`${request.title} ${request.prompt ?? ''}`))
       if (highImpact.length > 0) throw new Error(`托管已暂停：存在 ${highImpact.length} 个 L3/L4 高影响决策等待用户裁决`)
@@ -1017,11 +1028,12 @@ export function WorkspacePage(): React.JSX.Element {
     let outcome: 'completed' | 'completed_with_risk' | 'paused' | 'stopped' | 'failed' = 'completed'
     let failure = ''
     let totalRisks = 0
+    const isManagedStopped = (): boolean => managedStopRef.current || useManagedStore.getState().isStopRequested(projectId)
     /** 托管轮询 run-loop.json 直至收敛态（10–15s 间隔，沿用页面 wait 惯例）；用户停止时抛出中断。 */
     const pollManagedRunLoop = async (): Promise<VerifRunLoopLedger | null> => {
       for (;;) {
         await wait(RUN_LOOP_POLL_INTERVAL_MS)
-        if (managedStopRef.current) throw new Error('用户停止托管')
+        if (isManagedStopped()) throw new Error('用户停止托管')
         let ledger: VerifRunLoopLedger | null = null
         try {
           ledger = normalizeRunLoopLedger(await window.moonglass.fs.readJson(projectId, 'verification/results/run-loop.json'))
@@ -1032,12 +1044,12 @@ export function WorkspacePage(): React.JSX.Element {
       }
     }
     try {
-      await ensureAgent(projectId)
-      if (!useChatStore.getState().sessionInfo?.providersReady) throw new Error('模型会话未就绪，请先配置并测试模型服务')
+      const initialSession = await ensureAgent(projectId)
+      if (!initialSession.providersReady) throw new Error('模型会话未就绪，请先配置并测试模型服务')
       for (let index = startIndex; index <= endIndex; index += 1) {
         const phase = PHASE_ORDER[index]
         useManagedStore.getState().setPhase(projectId, phase)
-        if (managedStopRef.current) throw new Error('用户停止托管')
+        if (isManagedStopped()) throw new Error('用户停止托管')
         const step: ManagedStep = { phase, status: 'running', detail: 'Agent 正在执行阶段任务' }
         steps.push(step)
         setManagedSteps([...steps])
@@ -1095,7 +1107,7 @@ export function WorkspacePage(): React.JSX.Element {
           totalRisks += 1; step.detail = `阶段 Agent 异常已记录：${message}`
           appendLog(t('workspace.log.managedAgentFailed', { phase: phaseLabel(phase), error: message }))
         }
-        if (managedStopRef.current) throw new Error('用户停止托管')
+        if (isManagedStopped()) throw new Error('用户停止托管')
 
         if (phase === 'SYNTH') {
           const completed = await window.moonglass.phase.completeProject(projectId)
@@ -1178,6 +1190,7 @@ export function WorkspacePage(): React.JSX.Element {
 
   const stopManagedRun = async (): Promise<void> => {
     managedStopRef.current = true
+    useManagedStore.getState().requestStop(projectId)
     // 批 4：托管停止时一并停止验证运行循环（无循环/已终态时主进程为幂等 no-op）
     await window.moonglass.agent.stopVerifRunLoop(projectId).catch((error) =>
       appendLog(t('workspace.log.managedRunLoopStopFailed', { error: error instanceof Error ? error.message : String(error) })))

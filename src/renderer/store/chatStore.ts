@@ -20,22 +20,24 @@ interface ChatState {
   streamTargetId: string | null
 
   ensure: (projectId: string) => Promise<void>
-  send: (text: string, images?: ImageAttachment[]) => Promise<void>
+  /** 后台/编排专用：确保目标项目会话就绪，不劫持前台 UI 正在查看的其他项目。 */
+  ensureProject: (projectId: string) => Promise<AgentSessionInfo>
+  send: (text: string, images?: ImageAttachment[], targetProjectId?: string) => Promise<void>
   /** 发送并等待该轮 Agent settled；失败向调用方抛出，供托管执行屏障使用。 */
-  sendAndWait: (text: string, images?: ImageAttachment[]) => Promise<void>
-  abort: () => Promise<void>
-  setModel: (providerId: string, modelId: string) => Promise<void>
-  createParallel: (name?: string) => Promise<void>
+  sendAndWait: (text: string, images?: ImageAttachment[], targetProjectId?: string) => Promise<void>
+  abort: (targetProjectId?: string) => Promise<void>
+  setModel: (providerId: string, modelId: string, targetProjectId?: string) => Promise<void>
+  createParallel: (name?: string, targetProjectId?: string) => Promise<void>
   /** 开启任务粒度会话（M1）：新任务会话成为前台，零历史继承。title 为任务标题。 */
-  startTask: (title?: string) => Promise<void>
+  startTask: (title?: string, targetProjectId?: string) => Promise<void>
   /** 上下文占用引导动作（M2 §3.3）：压缩当前会话保留摘要后，以同主题开新任务会话。 */
-  finishAndStartTask: () => Promise<void>
-  compactSession: () => Promise<void>
-  restartSessionFresh: () => Promise<void>
+  finishAndStartTask: (targetProjectId?: string) => Promise<void>
+  compactSession: (targetProjectId?: string) => Promise<void>
+  restartSessionFresh: (targetProjectId?: string) => Promise<void>
   /** 阶段 purge 后仅清空前端状态；下一次输入时再懒启动空白会话。 */
-  clearAfterPhasePurge: () => void
-  switchSession: (name: string) => Promise<void>
-  closeSession: (name: string) => Promise<void>
+  clearAfterPhasePurge: (targetProjectId?: string) => void
+  switchSession: (name: string, targetProjectId?: string) => Promise<void>
+  closeSession: (name: string, targetProjectId?: string) => Promise<void>
 }
 
 let eventSubscribed = false
@@ -74,7 +76,7 @@ export const useChatStore = create<ChatState>((set, get) => {
     // 事件按会话路由：只有当前活动会话的流式事件进入聊天面板；
     // 切走后仍在后台运行的会话（阶段切换挂后台、VERIF 批次）只放行 status 通知。
     if (!shouldApplyAgentEvent(payload, sessionInfo?.sessionName)) return
-    applyEvent(set, payload.event)
+    applyEvent(set, get, payload.projectId, payload.sessionName ?? sessionInfo?.sessionName ?? null, payload.event)
     // 后台会话的 status 通知（如"XX 阶段的后台任务已完成"）：
     // 顺带刷新会话信息，让阶段栏的后台运行标记及时消失
     if (isBackgroundSessionNotice(payload, sessionInfo?.sessionName)) {
@@ -84,39 +86,45 @@ export const useChatStore = create<ChatState>((set, get) => {
     }
   }
 
-  const dispatchPrompt = async (text: string, images: ImageAttachment[] | undefined, propagateError: boolean): Promise<void> => {
-    let { projectId, streaming, sessionInfo } = get()
+  const dispatchPrompt = async (
+    text: string,
+    images: ImageAttachment[] | undefined,
+    propagateError: boolean,
+    targetProjectId?: string
+  ): Promise<void> => {
+    const projectId = targetProjectId ?? get().projectId
     if (!projectId) throw new Error('Agent 会话尚未关联项目')
-    if (streaming) throw new Error('Agent 仍在处理上一轮任务')
     if (!text.trim() && !images?.length) return
-    if (!sessionInfo) {
-      sessionInfo = await ensureAgentSession(projectId)
-      if (sessionInfo.providersReady) {
+    const isForeground = (): boolean => get().projectId === projectId
+    if (isForeground() && get().streaming) throw new Error('Agent 仍在处理上一轮任务')
+    // 发送前强制对齐目标项目会话阶段指纹：阶段可能刚被一键托管等流程推进；
+    // 后台项目发消息时绝不读取或覆写前台正在查看的另一个项目的 UI 状态。
+    const aligned = await ensureAgentSession(projectId)
+    if (!aligned.providersReady) throw new Error('会话尚未就绪，请稍候（若持续无响应请重新进入工作区）')
+    if (!isForeground() && aligned.isStreaming) throw new Error('Agent 仍在处理上一轮任务')
+    if (isForeground()) {
+      const currentInfo = get().sessionInfo
+      if (!currentInfo || aligned.sessionName !== currentInfo.sessionName || aligned.phase !== currentInfo.phase) {
         const history = await window.moonglass.agent.getMessages(projectId)
-        set({ sessionInfo, messages: history, streaming: false, streamTargetId: null })
-      }
-    } else {
-      // 发送前强制对齐会话阶段指纹：阶段可能刚被一键托管等流程推进，
-      // ensureSession 幂等——阶段未变是廉价校验，阶段已变会切换到目标阶段会话
-      const aligned = await ensureAgentSession(projectId)
-      if (aligned.sessionName !== sessionInfo.sessionName || aligned.phase !== sessionInfo.phase) {
-        const history = aligned.providersReady ? await window.moonglass.agent.getMessages(projectId) : []
-        set({ sessionInfo: aligned, messages: history, streaming: false, streamTargetId: null })
-        sessionInfo = aligned
+        if (isForeground()) {
+          clearPendingDeltas()
+          set({ sessionInfo: aligned, messages: history, streaming: false, streamTargetId: null })
+        }
       }
     }
-    if (!sessionInfo?.providersReady) throw new Error('会话尚未就绪，请稍候（若持续无响应请重新进入工作区）')
-    const userMsg: AgentUiMessage = {
-      id: nextId(), role: 'user', text: text.trim(), timestamp: Date.now(),
-      images: images?.length ? images : undefined,
-      decisionResponse: parseDecisionResponse(text), decisionResponses: parseDecisionResponses(text)
+    if (isForeground()) {
+      const userMsg: AgentUiMessage = {
+        id: nextId(), role: 'user', text: text.trim(), timestamp: Date.now(),
+        images: images?.length ? images : undefined,
+        decisionResponse: parseDecisionResponse(text), decisionResponses: parseDecisionResponses(text)
+      }
+      set((s) => ({ messages: trimMessages([...s.messages, userMsg]), streaming: true, streamTargetId: null }))
     }
-    set((s) => ({ messages: trimMessages([...s.messages, userMsg]), streaming: true, streamTargetId: null }))
     try {
       await window.moonglass.agent.prompt(projectId, text.trim(), images)
     } catch (err) {
-      // 主进程的 error 事件通常已写入消息；仅在事件尚未到达时补充一次。
-      if (!get().aborting && get().streaming) pushError(set, err)
+      // 主进程的 error 事件通常已写入消息；仅在前台仍属于该项目且事件尚未到达时补充一次。
+      if (isForeground() && !get().aborting && get().streaming) pushError(set, err)
       if (propagateError) throw err
     }
   }
@@ -136,6 +144,7 @@ export const useChatStore = create<ChatState>((set, get) => {
         eventSubscribed = true
       }
       if (get().projectId !== projectId) {
+        clearPendingDeltas()
         set({ projectId, sessionInfo: null, messages: [], streaming: false, aborting: false, streamTargetId: null })
       } else if (get().sessionInfo?.providersReady === false) {
         // 配置刚变为可用时，立即移除旧的“未配置”提示；pi 启动期间展示加载状态。
@@ -166,6 +175,7 @@ export const useChatStore = create<ChatState>((set, get) => {
         pushError(set, err)
       }
       if (requestSeq !== ensureSeq || get().projectId !== projectId) return
+      clearPendingDeltas()
       set({
         projectId,
         sessionInfo: info,
@@ -175,68 +185,104 @@ export const useChatStore = create<ChatState>((set, get) => {
       })
     },
 
-    send: async (text, images) => {
-      try { await dispatchPrompt(text, images, false) } catch (error) {
-        if (!get().aborting) pushError(set, error)
+    ensureProject: async (projectId) => {
+      if (!eventSubscribed) {
+        window.moonglass.agent.onEvent(handleEvent)
+        eventSubscribed = true
+      }
+      const info = await ensureAgentSession(projectId)
+      // 仅当前台恰好在查看该项目时同步 UI 状态；否则静默保持后台，绝不劫持前台项目
+      if (get().projectId === projectId) {
+        const current = get().sessionInfo
+        if (!info.providersReady) {
+          set({ sessionInfo: info, messages: [], streaming: false, streamTargetId: null })
+        } else if (!current || current.sessionName !== info.sessionName || current.phase !== info.phase) {
+          const history = await window.moonglass.agent.getMessages(projectId).catch(() => [])
+          if (get().projectId === projectId) {
+            clearPendingDeltas()
+            set({ sessionInfo: info, messages: history, streaming: info.isStreaming, streamTargetId: null })
+          }
+        } else {
+          set({ sessionInfo: info, streaming: info.isStreaming })
+        }
+      }
+      return info
+    },
+
+    send: async (text, images, targetProjectId) => {
+      const projectId = targetProjectId ?? get().projectId
+      try { await dispatchPrompt(text, images, false, targetProjectId) } catch (error) {
+        if (projectId && get().projectId === projectId && !get().aborting) pushError(set, error)
       }
     },
-    sendAndWait: async (text, images) => dispatchPrompt(text, images, true),
+    sendAndWait: async (text, images, targetProjectId) => dispatchPrompt(text, images, true, targetProjectId),
 
-    abort: async () => {
-      const { projectId, aborting } = get()
-      if (!projectId || aborting) return
-      set({ aborting: true })
+    abort: async (targetProjectId) => {
+      const projectId = targetProjectId ?? get().projectId
+      if (!projectId) return
+      const isForeground = (): boolean => get().projectId === projectId
+      if (isForeground() && get().aborting) return
+      if (isForeground()) set({ aborting: true })
       try {
         await window.moonglass.agent.abort(projectId)
-        set({ streaming: false, aborting: false, streamTargetId: null })
+        if (isForeground()) set({ streaming: false, aborting: false, streamTargetId: null })
       } catch (error) {
-        set({ aborting: false })
-        pushError(set, error)
+        if (isForeground()) {
+          set({ aborting: false })
+          pushError(set, error)
+        }
       }
     },
 
-    setModel: async (providerId, modelId) => {
-      const { projectId } = get()
+    setModel: async (providerId, modelId, targetProjectId) => {
+      const projectId = targetProjectId ?? get().projectId
       if (!projectId) return
       try {
         const info = await window.moonglass.agent.setModel(projectId, providerId, modelId)
-        set({ sessionInfo: info })
+        if (get().projectId === projectId) set({ sessionInfo: info })
       } catch (err) {
         // 切换失败（如进程内 Provider 注册表过期）：显示原因，下拉框回弹到原模型
-        pushError(set, err)
+        if (get().projectId === projectId) pushError(set, err)
         throw err
       }
     },
 
-    createParallel: async (name) => {
-      const { projectId } = get()
+    createParallel: async (name, targetProjectId) => {
+      const projectId = targetProjectId ?? get().projectId
       if (!projectId) return
       try {
         const info = await window.moonglass.agent.resetSession(projectId, name)
         const messages = await window.moonglass.agent.getMessages(projectId)
-        set({ sessionInfo: info, messages, streaming: false, streamTargetId: null })
+        if (get().projectId === projectId) {
+          clearPendingDeltas()
+          set({ sessionInfo: info, messages, streaming: false, streamTargetId: null })
+        }
       } catch (err) {
-        pushError(set, err)
+        if (get().projectId === projectId) pushError(set, err)
         throw err
       }
     },
 
-    startTask: async (title) => {
-      const { projectId } = get()
+    startTask: async (title, targetProjectId) => {
+      const projectId = targetProjectId ?? get().projectId
       if (!projectId) return
       try {
         const info = await window.moonglass.agent.startTask(projectId, title ? { title } : undefined)
-        // 任务会话零历史继承；旧会话若正在流式已 park 到后台，前台不再是流式状态
-        set({ sessionInfo: info, messages: [], streaming: false, aborting: false, streamTargetId: null })
+        // 任务会话零历史继承；仅前台仍属于该项目时刷新聊天面板
+        if (get().projectId === projectId) {
+          clearPendingDeltas()
+          set({ sessionInfo: info, messages: [], streaming: false, aborting: false, streamTargetId: null })
+        }
       } catch (err) {
-        pushError(set, err)
+        if (get().projectId === projectId) pushError(set, err)
         throw err
       }
     },
 
-    finishAndStartTask: async () => {
-      const { projectId, streaming } = get()
-      if (!projectId || streaming) return
+    finishAndStartTask: async (targetProjectId) => {
+      const projectId = targetProjectId ?? get().projectId
+      if (!projectId) return
+      if (get().projectId === projectId && get().streaming) return
       try {
         // 标题沿用当前会话标签，去掉尾部 " (PHASE)" 后缀；阶段主会话不带任务主题，不传标题
         const sessions = await window.moonglass.agent.listSessions(projectId).catch(() => [])
@@ -247,66 +293,84 @@ export const useChatStore = create<ChatState>((set, get) => {
         // 任一步失败即中止后续步骤：压缩失败不开新会话，错误经 pushError 上报
         await window.moonglass.agent.compactSession(projectId)
         const info = await window.moonglass.agent.startTask(projectId, title ? { title } : undefined)
-        // 任务会话零历史继承；新会话成为前台
-        set({ sessionInfo: info, messages: [], streaming: false, aborting: false, streamTargetId: null })
+        if (get().projectId === projectId) {
+          clearPendingDeltas()
+          set({ sessionInfo: info, messages: [], streaming: false, aborting: false, streamTargetId: null })
+        }
       } catch (err) {
-        pushError(set, err)
+        if (get().projectId === projectId) pushError(set, err)
         throw err
       }
     },
 
-    compactSession: async () => {
-      const { projectId, streaming } = get()
-      if (!projectId || streaming) return
+    compactSession: async (targetProjectId) => {
+      const projectId = targetProjectId ?? get().projectId
+      if (!projectId) return
+      if (get().projectId === projectId && get().streaming) return
       try {
         const info = await window.moonglass.agent.compactSession(projectId)
         const messages = await window.moonglass.agent.getMessages(projectId)
-        set({ sessionInfo: info, messages, streaming: false, streamTargetId: null })
+        if (get().projectId === projectId) {
+          clearPendingDeltas()
+          set({ sessionInfo: info, messages, streaming: false, streamTargetId: null })
+        }
       } catch (err) {
-        pushError(set, err)
+        if (get().projectId === projectId) pushError(set, err)
         throw err
       }
     },
 
-    restartSessionFresh: async () => {
-      const { projectId, streaming } = get()
-      if (!projectId || streaming) return
+    restartSessionFresh: async (targetProjectId) => {
+      const projectId = targetProjectId ?? get().projectId
+      if (!projectId) return
+      if (get().projectId === projectId && get().streaming) return
       try {
         const info = await window.moonglass.agent.restartSessionFresh(projectId)
-        set({ sessionInfo: info, messages: [], streaming: false, aborting: false, streamTargetId: null })
+        if (get().projectId === projectId) {
+          clearPendingDeltas()
+          set({ sessionInfo: info, messages: [], streaming: false, aborting: false, streamTargetId: null })
+        }
       } catch (err) {
-        pushError(set, err)
+        if (get().projectId === projectId) pushError(set, err)
         throw err
       }
     },
 
-    clearAfterPhasePurge: () => {
+    clearAfterPhasePurge: (targetProjectId) => {
+      if (targetProjectId && get().projectId !== targetProjectId) return
       ++ensureSeq
+      clearPendingDeltas()
       set({ sessionInfo: null, messages: [], streaming: false, aborting: false, streamTargetId: null })
     },
 
-    switchSession: async (name) => {
-      const { projectId } = get()
+    switchSession: async (name, targetProjectId) => {
+      const projectId = targetProjectId ?? get().projectId
       if (!projectId) return
       try {
         const info = await window.moonglass.agent.switchSession(projectId, name)
         const messages = await window.moonglass.agent.getMessages(projectId)
-        set({ sessionInfo: info, messages, streaming: info.isStreaming, streamTargetId: null })
+        if (get().projectId === projectId) {
+          clearPendingDeltas()
+          set({ sessionInfo: info, messages, streaming: info.isStreaming, streamTargetId: null })
+        }
       } catch (err) {
-        pushError(set, err)
+        if (get().projectId === projectId) pushError(set, err)
         throw err
       }
     },
 
-    closeSession: async (name) => {
-      const { projectId } = get()
+    closeSession: async (name, targetProjectId) => {
+      const projectId = targetProjectId ?? get().projectId
       if (!projectId) return
       try {
         const info = await window.moonglass.agent.closeSession(projectId, name)
         const messages = await window.moonglass.agent.getMessages(projectId)
-        set({ sessionInfo: info, messages, streaming: info.isStreaming, streamTargetId: null })
+        if (get().projectId === projectId) {
+          clearPendingDeltas()
+          set({ sessionInfo: info, messages, streaming: info.isStreaming, streamTargetId: null })
+        }
       } catch (err) {
-        pushError(set, err)
+        if (get().projectId === projectId) pushError(set, err)
         throw err
       }
     }
@@ -328,41 +392,72 @@ function pushError(set: Set, err: unknown): void {
   }))
 }
 
-function applyEvent(set: Set, event: AgentStreamEvent): void {
+function applyEvent(
+  set: Set,
+  get: () => ChatState,
+  projectId: string,
+  sessionName: string | null,
+  event: AgentStreamEvent
+): void {
   // text/thinking delta 按 rAF 合批：一帧内多个 delta 只触发一次 set()，
-  // 流式渲染与显示帧对齐，避免每个 IPC 批次都引发一次完整渲染
+  // 流式渲染与显示帧对齐，避免每个 IPC 批次都引发一次完整渲染；
+  // 附带 projectId/sessionName 归属标签，切换项目或会话时禁止跨项目落盘。
   if (event.type === 'text-delta') {
+    if (pendingDeltaProjectId !== projectId || pendingDeltaSessionName !== sessionName) {
+      flushPendingDeltas(set, get)
+      pendingDeltaProjectId = projectId
+      pendingDeltaSessionName = sessionName
+    }
     pendingTextDelta += event.delta
-    scheduleDeltaFlush(set)
+    scheduleDeltaFlush(set, get)
     return
   }
   if (event.type === 'thinking-delta') {
+    if (pendingDeltaProjectId !== projectId || pendingDeltaSessionName !== sessionName) {
+      flushPendingDeltas(set, get)
+      pendingDeltaProjectId = projectId
+      pendingDeltaSessionName = sessionName
+    }
     pendingThinkingDelta += event.delta
-    scheduleDeltaFlush(set)
+    scheduleDeltaFlush(set, get)
     return
   }
-  flushPendingDeltas(set)
+  flushPendingDeltas(set, get)
   applyNonDeltaEvent(set, event)
 }
 
 let pendingTextDelta = ''
 let pendingThinkingDelta = ''
+let pendingDeltaProjectId: string | null = null
+let pendingDeltaSessionName: string | null = null
 let deltaFlushScheduled = false
 
-function scheduleDeltaFlush(set: Set): void {
+function clearPendingDeltas(): void {
+  pendingTextDelta = ''
+  pendingThinkingDelta = ''
+  pendingDeltaProjectId = null
+  pendingDeltaSessionName = null
+}
+
+function scheduleDeltaFlush(set: Set, get: () => ChatState): void {
   if (deltaFlushScheduled) return
   deltaFlushScheduled = true
   requestAnimationFrame(() => {
     deltaFlushScheduled = false
-    flushPendingDeltas(set)
+    flushPendingDeltas(set, get)
   })
 }
 
-function flushPendingDeltas(set: Set): void {
+function flushPendingDeltas(set: Set, get: () => ChatState): void {
   const text = pendingTextDelta
   const thinking = pendingThinkingDelta
-  pendingTextDelta = ''
-  pendingThinkingDelta = ''
+  const targetProjectId = pendingDeltaProjectId
+  const targetSessionName = pendingDeltaSessionName
+  clearPendingDeltas()
+  if (!text && !thinking) return
+  const current = get()
+  if (targetProjectId && current.projectId !== targetProjectId) return
+  if (targetSessionName && current.sessionInfo?.sessionName && current.sessionInfo.sessionName !== targetSessionName) return
   if (text) appendTextDelta(set, text)
   if (thinking) appendThinkingDelta(set, thinking)
 }

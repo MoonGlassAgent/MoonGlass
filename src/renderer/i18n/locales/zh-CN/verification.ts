@@ -637,7 +637,7 @@ export const verification = {
       issuesTitle: '发现问题情况',
       issuesValue: '{defects} 项待修 · {decisions} 项待裁决',
       issuesClean: '当前无未解决缺陷',
-      issuesDetail: '环境/测试故障 {env} · 待回归 {stale}',
+      issuesDetail: '环境/测试故障 {env} · 待回归 {stale} · 已解决 {resolved}',
       blindSpotsTitle: '覆盖盲点分析',
       blindSpotsValue: '{blocking} 处高危盲区 · 变异 {mutation}',
       blindSpotsDetail: '覆盖缺口 {holes} · 配置未命中 {configUncovered}'
@@ -673,7 +673,16 @@ export const verification = {
       sourceSpecGap: '规格缺口',
       sourceResidual: '待批豁免',
       sourceOracleConflict: '多源仲裁冲突',
-      sourceToolHole: '工具/约束卡住'
+      sourceToolHole: '工具/约束卡住',
+      sourceTbRootCause: 'TB/环境根因',
+      resolvedTitle: '已解决缺陷记录',
+      resolvedDesc: '验证过程中已定位并修复闭环的历史缺陷记录（不再计入当前待修数）',
+      resolvedEmpty: '暂无已解决缺陷记录',
+      resolvedCategoryRtl: 'RTL 缺陷',
+      resolvedCategoryTb: 'TB / 环境',
+      resolvedByFix: '已修复并回归通过',
+      resolvedByScenario: '场景已闭环',
+      resolvedFixPrefix: '修复措施：'
     },
     blindSpots: {
       subtitle: '用四维防伪雷达识别“真假全绿”，并把覆盖盲点按可行动原因聚类，每类直连下一步修复动作',

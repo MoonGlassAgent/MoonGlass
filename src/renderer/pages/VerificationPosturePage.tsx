@@ -10,6 +10,7 @@ import { GlossaryTip } from '../components/GlossaryTip'
 import {
   DiagnosticTimelineSection,
   RootCauseChainSection,
+  latestOutcomesByRootCause,
   normalizeDiagnosticControl,
   normalizeRootCauseRecords,
   normalizeRtlFixOutcomes,
@@ -29,6 +30,7 @@ import {
   type BlindSpotItem,
   type BlindSpotsRadarSummary,
   type PostureMainTab,
+  type ResolvedDefectItem,
   type TriageIssueItem
 } from '../components/verif-posture'
 
@@ -537,7 +539,7 @@ export function VerificationPosturePage(): React.JSX.Element {
   const [runningAction, setRunningAction] = useState<string | null>(null)
   const [actionMessage, setActionMessage] = useState('')
   const [expandedModuleRisk, setExpandedModuleRisk] = useState<string | null>(null)
-  const ensureAgent = useChatStore((store) => store.ensure)
+  const ensureProjectAgent = useChatStore((store) => store.ensureProject)
   const sendAgentPrompt = useChatStore((store) => store.sendAndWait)
 
   // 防重入：手动刷新、行动后重载与 verification:changed 推送可能并发触发 load；
@@ -767,15 +769,15 @@ export function VerificationPosturePage(): React.JSX.Element {
   const runAction = useCallback(async (id: string, prompt: string) => {
     setRunningAction(id); setActionMessage(t('verification.action.connecting'))
     try {
-      await ensureAgent(projectId)
+      await ensureProjectAgent(projectId)
       setActionMessage(t('verification.action.running'))
-      await sendAgentPrompt(prompt)
+      await sendAgentPrompt(prompt, undefined, projectId)
       setActionMessage(t('verification.action.done'))
       await load()
     } catch (caught) {
       setActionMessage(t('verification.action.failed', { message: caught instanceof Error ? caught.message : String(caught) }))
     } finally { setRunningAction(null) }
-  }, [ensureAgent, load, projectId, sendAgentPrompt, t])
+  }, [ensureProjectAgent, load, projectId, sendAgentPrompt, t])
 
   // 诊断证据打开（方案 C 批 3 §4.3）：账本 evidence 口径为 verification/results/ 相对路径或绝对路径，
   // 统一归一为工作区相对路径后走 openExternal（工作区外的绝对路径由主进程 resolveProjectFile 拒绝）
@@ -829,17 +831,43 @@ export function VerificationPosturePage(): React.JSX.Element {
   const l2Count = 5 + (state?.verificationSpace ? 1 : 0) + (state?.moduleVerificationStrategy ? 1 : 0)
 
   // 视图 2「发现问题情况」：按问题本质严格四分桶（芯片真缺陷 / 待人裁决 / 测试与环境故障 / 已修复待回归）
-  const triageItems = useMemo<TriageIssueItem[]>(() => {
-    if (!state) return []
+  // 同时将已修复并回归通过或对应场景已闭环的已确认根因单独归档至 resolvedDefects，不再混入当前待修计数
+  const { triageItems, resolvedDefects } = useMemo<{ triageItems: TriageIssueItem[]; resolvedDefects: ResolvedDefectItem[] }>(() => {
+    if (!state) return { triageItems: [], resolvedDefects: [] }
     const items: TriageIssueItem[] = []
+    const resolved: ResolvedDefectItem[] = []
     const seen = new Set<string>()
+    const seenResolved = new Set<string>()
     const pushUnique = (item: TriageIssueItem): void => {
       if (seen.has(item.id)) return
       seen.add(item.id)
       items.push(item)
     }
 
-    // 1. 芯片真缺陷：失败的回归 / 形式化失败 / 失败场景 / 已确认根因
+    const latestOutcomeByRc = latestOutcomesByRootCause(fixOutcomes ?? [])
+    const pendingOutcomeScenarios = new Set(
+      (fixOutcomes ?? []).filter((o) => o.judgment !== 'FIXED' && o.scenarioId).map((o) => o.scenarioId)
+    )
+    const scenarioById = new Map(scenarioRows.map((sc) => [sc.id, sc]))
+    const intentByScenarioId = new Map(state.verificationIntents.map((intent) => [intent.scenarioId, intent]))
+    const allRegressionsPassed = state.regressions.length > 0 && state.regressions.every((r) => r.passed)
+    const isScenarioClosed = (scenarioId: string): boolean => {
+      const sc = scenarioById.get(scenarioId)
+      if (sc) {
+        if (sc.status === 'FAILED' || sc.state?.closure === 'FAILED') return false
+        if (sc.status === 'PASSED' || sc.status === 'CLOSED' || sc.state?.closure === 'PASSED' || sc.state?.closure === 'CLOSED') return true
+        if (CLOSED.has(sc.status ?? '') || CLOSED.has(sc.state?.closure ?? '')) return true
+      }
+      const intent = intentByScenarioId.get(scenarioId)
+      if (intent && CLOSED.has(intent.status)) return true
+      return false
+    }
+    const isNonRtlRootCause = (rc: RootCauseRecordView): boolean => {
+      const text = `${rc.rootCause} ${rc.hypothesis}`.trim()
+      return /RTL\s*无缺陷|非\s*RTL|TB\s*[^，。；\n]*(缺陷|错误|编码|问题|bug)|testbench\s*(bug|issue|error)|golden_model|microcode\.py/i.test(text)
+    }
+
+    // 1. 芯片真缺陷：失败的回归 / 形式化失败 / 失败场景 / 尚未解决的已确认根因
     for (const sc of scenarioRows) {
       if (sc.status === 'FAILED' || sc.state?.closure === 'FAILED') {
         pushUnique({
@@ -880,17 +908,49 @@ export function VerificationPosturePage(): React.JSX.Element {
       }
     }
     for (const rc of rootCauses ?? []) {
-      if (rc.verdict === 'confirmed') {
-        pushUnique({
-          id: `defect-rc-${rc.id}`,
-          bucket: 'defect',
-          sourceLabel: t('verification.posture.issues.sourceRootCause'),
-          title: rc.rootCause || rc.hypothesis || rc.id,
-          detail: rc.fix || rc.evidence.join(', ') || rc.id,
-          actionLabel: t('verification.posture.issues.actionInvestigate'),
-          actionPrompt: `请依据已确认根因 ${rc.id}（${rc.rootCause || rc.hypothesis}）检查 RTL 修复状态与 TOP 回归闭环证据，确保该缺陷已彻底关闭。`
-        })
+      if (rc.verdict !== 'confirmed') continue
+      const outcome = latestOutcomeByRc.get(rc.id)
+      const nonRtl = isNonRtlRootCause(rc)
+      const hasPendingOutcome = Boolean(outcome && outcome.judgment !== 'FIXED') || pendingOutcomeScenarios.has(rc.scenarioId)
+      const resolvedByFix = outcome?.judgment === 'FIXED'
+      const resolvedByScenario = !hasPendingOutcome && isScenarioClosed(rc.scenarioId)
+      const resolvedByClosedLedger = !hasPendingOutcome && !scenarioById.has(rc.scenarioId) && !intentByScenarioId.has(rc.scenarioId)
+        && diagnostic?.mode === 'CLOSED' && allRegressionsPassed && summary.closure === 100
+
+      if (resolvedByFix || resolvedByScenario || resolvedByClosedLedger) {
+        if (!seenResolved.has(rc.id)) {
+          seenResolved.add(rc.id)
+          resolved.push({
+            id: rc.id,
+            scenarioId: rc.scenarioId,
+            category: nonRtl ? 'tb' : 'rtl',
+            resolutionLabel: resolvedByFix
+              ? t('verification.posture.issues.resolvedByFix')
+              : t('verification.posture.issues.resolvedByScenario'),
+            title: rc.rootCause || rc.hypothesis || rc.id,
+            fix: rc.fix || undefined,
+            createdAt: rc.createdAt || undefined
+          })
+        }
+        continue
       }
+
+      // 若已有未收敛的 fixOutcome（UNKNOWN/STILL_FAIL），该条目已在下方「已修复待回归」桶中跟踪，避免重复计入待修
+      if (outcome && outcome.judgment !== 'FIXED') continue
+
+      pushUnique({
+        id: `${nonRtl ? 'env' : 'defect'}-rc-${rc.id}`,
+        bucket: nonRtl ? 'env' : 'defect',
+        sourceLabel: nonRtl
+          ? t('verification.posture.issues.sourceTbRootCause')
+          : t('verification.posture.issues.sourceRootCause'),
+        title: rc.rootCause || rc.hypothesis || rc.id,
+        detail: rc.fix || rc.evidence.join(', ') || rc.id,
+        actionLabel: t('verification.posture.issues.actionInvestigate'),
+        actionPrompt: nonRtl
+          ? `请依据已确认 TB/环境根因 ${rc.id}（${rc.rootCause || rc.hypothesis}）修复测试环境并重跑受影响用例，刷新验证态势。`
+          : `请依据已确认根因 ${rc.id}（${rc.rootCause || rc.hypothesis}）检查 RTL 修复状态与 TOP 回归闭环证据，确保该缺陷已彻底关闭。`
+      })
     }
 
     // 2. 待人裁决：高置信度规格缺口 / 待批豁免 / 多源仲裁冲突
@@ -987,8 +1047,10 @@ export function VerificationPosturePage(): React.JSX.Element {
       })
     }
 
-    return items
-  }, [state, scenarioRows, specGaps, rootCauses, fixOutcomes, locale, t])
+    // 已解决缺陷按记录时间倒序展示，最近修复的排在最前
+    resolved.sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''))
+    return { triageItems: items, resolvedDefects: resolved }
+  }, [state, scenarioRows, specGaps, rootCauses, fixOutcomes, diagnostic, summary.closure, locale, t])
 
   // 视图 3「覆盖盲点分析」：按可行动原因聚类的盲点清单
   const blindSpotItems = useMemo<BlindSpotItem[]>(() => {
@@ -1132,6 +1194,7 @@ export function VerificationPosturePage(): React.JSX.Element {
           decisionsCount: triageItems.filter((i) => i.bucket === 'decision').length,
           envIssuesCount: triageItems.filter((i) => i.bucket === 'env').length,
           staleFixCount: triageItems.filter((i) => i.bucket === 'stale').length,
+          resolvedDefectsCount: resolvedDefects.length,
           blockingBlindSpots: blindSpotItems.filter((i) => i.blocking).length,
           mutationText: state.mutationAssessment?.weightedScore == null ? '-' : `${Math.round(state.mutationAssessment.weightedScore * 100)}%`,
           holesCount: state.coverageHoles.length,
@@ -1165,6 +1228,7 @@ export function VerificationPosturePage(): React.JSX.Element {
       {activeTab === 'issues' && (
         <IssuesTriageView
           items={triageItems}
+          resolvedDefects={resolvedDefects}
           runningAction={runningAction}
           onRunAction={(id, prompt) => void runAction(id, prompt)}
           diagnosticSlot={diagnostic ? (

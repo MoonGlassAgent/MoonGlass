@@ -544,7 +544,8 @@ export function ChatPanel({ projectId, phase, loopDecisions, onLoopDecision }: C
     }
     const requestedSession = sessionInfo.sessionName
     const stats = await window.moonglass.agent.getSessionStats(projectId).catch(() => null)
-    if (useChatStore.getState().sessionInfo?.sessionName === requestedSession) setSessionStats(stats)
+    const current = useChatStore.getState()
+    if (current.projectId === projectId && current.sessionInfo?.sessionName === requestedSession) setSessionStats(stats)
     // 依赖 selectedModel：切换模型后立即重取统计，上下文上限同步到新模型
   }, [projectId, sessionInfo?.providersReady, sessionInfo?.sessionName, sessionInfo?.selectedModel?.providerId, sessionInfo?.selectedModel?.modelId])
 

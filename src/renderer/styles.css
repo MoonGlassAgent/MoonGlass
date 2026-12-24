@@ -1242,3 +1242,214 @@ select {
   background-image: radial-gradient(#ffffff0a 1px, transparent 1.5px);
   background-size: 16px 16px;
 }
+
+/* ---- MoonGlass 小宠物（右上角互动宠物） ---- */
+
+.pet-launcher {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: 0 2px 10px rgb(20 25 35 / 10%);
+  opacity: 0.88;
+  cursor: grab;
+  touch-action: none;
+  transition: transform 150ms ease, box-shadow 150ms ease, border-color 150ms ease, opacity 150ms ease;
+}
+
+.pet-launcher:hover {
+  transform: translateY(-2px) scale(1.05);
+  border-color: var(--accent-border);
+  box-shadow: 0 6px 16px rgb(20 25 35 / 16%);
+  opacity: 1;
+}
+
+.pet-launcher.is-open {
+  border-color: var(--accent-border);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+  opacity: 1;
+}
+
+.pet-launcher.is-dragging {
+  cursor: grabbing;
+  transform: none;
+  transition: none;
+  opacity: 1;
+  box-shadow: 0 6px 16px rgb(20 25 35 / 18%);
+}
+
+.pet-launcher-dot {
+  position: absolute;
+  right: 2px;
+  top: 2px;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: #38bdf8;
+  box-shadow: 0 0 0 2px var(--surface);
+  animation: pet-dot-pulse 2.2s ease-in-out infinite;
+}
+
+.pet-panel {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface-raised);
+  box-shadow: 0 18px 44px rgb(20 25 35 / 20%);
+  animation: pet-panel-in 180ms ease-out;
+}
+
+.pet-stage {
+  border: 1px solid var(--line);
+  background:
+    radial-gradient(120% 90% at 50% 0%, var(--accent-soft) 0%, transparent 62%),
+    linear-gradient(180deg, #f8fafc 0%, #eef2f7 100%);
+}
+
+:root[data-color-mode='dark'] .pet-stage {
+  background:
+    radial-gradient(120% 90% at 50% 0%, rgb(56 132 255 / 18%) 0%, transparent 62%),
+    linear-gradient(180deg, #1d2127 0%, #16191e 100%);
+}
+
+.pet-figure {
+  position: relative;
+  z-index: 1;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  animation: pet-idle 3.4s ease-in-out infinite;
+}
+
+.pet-figure img {
+  border: 3px solid var(--surface);
+  box-shadow: 0 10px 24px rgb(20 25 35 / 18%);
+  transition: box-shadow 160ms ease;
+}
+
+.pet-figure:hover img {
+  box-shadow: 0 14px 28px rgb(20 25 35 / 24%);
+}
+
+.pet-figure:not(.is-pet):not(.is-feed):not(.is-play):not(.is-rest):hover {
+  animation-play-state: paused;
+}
+
+.pet-figure.is-pet { animation: pet-bounce 700ms ease; }
+.pet-figure.is-feed { animation: pet-chomp 700ms ease; }
+.pet-figure.is-play { animation: pet-play 900ms ease; }
+.pet-figure.is-rest { animation: pet-sleep 1600ms ease-in-out; }
+
+.pet-bubble {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  z-index: 2;
+  max-width: 84%;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-raised);
+  box-shadow: 0 4px 12px rgb(20 25 35 / 10%);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+  transform: translateX(-50%);
+  animation: pet-bubble-pop 220ms ease;
+}
+
+.pet-particle {
+  pointer-events: none;
+  position: absolute;
+  bottom: 104px;
+  z-index: 2;
+  color: #f472b6;
+  opacity: 0;
+  animation: pet-float-up 1100ms ease-out forwards;
+}
+
+.pet-particle.kind-feed { color: #f59e0b; }
+.pet-particle.kind-play { color: #8b5cf6; }
+.pet-particle.kind-rest { color: #60a5fa; }
+
+.pet-action {
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease, transform 100ms ease;
+}
+
+.pet-action:hover {
+  transform: translateY(-1px);
+}
+
+:root[data-color-mode='dark'] .pet-action {
+  border-color: var(--line);
+  background: #1f242b;
+  color: #c4cad3;
+}
+
+:root[data-color-mode='dark'] .pet-action:hover {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+@keyframes pet-idle {
+  0%, 100% { transform: translateY(0) rotate(-1.5deg); }
+  50% { transform: translateY(-5px) rotate(1.5deg); }
+}
+
+@keyframes pet-bounce {
+  0%, 100% { transform: translateY(0) scale(1); }
+  30% { transform: translateY(-14px) scale(1.06, 0.96); }
+  60% { transform: translateY(0) scale(0.96, 1.04); }
+}
+
+@keyframes pet-chomp {
+  0%, 100% { transform: scale(1); }
+  25% { transform: scale(1.08, 0.9); }
+  50% { transform: scale(0.94, 1.08); }
+  75% { transform: scale(1.06, 0.92); }
+}
+
+@keyframes pet-play {
+  0% { transform: rotate(0deg) scale(1); }
+  25% { transform: rotate(-10deg) translateY(-8px) scale(1.05); }
+  50% { transform: rotate(10deg) translateY(-12px) scale(1.06); }
+  75% { transform: rotate(-6deg) translateY(-4px) scale(1.03); }
+  100% { transform: rotate(0deg) scale(1); }
+}
+
+@keyframes pet-sleep {
+  0%, 100% { transform: scale(1) rotate(0deg); filter: saturate(0.85); }
+  50% { transform: scale(1.03) rotate(-3deg); filter: saturate(0.7); }
+}
+
+@keyframes pet-float-up {
+  0% { opacity: 0; transform: translateY(8px) scale(0.6); }
+  20% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-84px) scale(1.15) rotate(12deg); }
+}
+
+@keyframes pet-panel-in {
+  from { opacity: 0; transform: translateX(10px) scale(0.97); }
+  to { opacity: 1; transform: translateX(0) scale(1); }
+}
+
+@keyframes pet-bubble-pop {
+  from { opacity: 0; transform: translateX(-50%) translateY(4px) scale(0.94); }
+  to { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+}
+
+@keyframes pet-dot-pulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(0.7); opacity: 0.55; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pet-launcher,
+  .pet-figure,
+  .pet-bubble,
+  .pet-particle,
+  .pet-launcher-dot,
+  .pet-panel {
+    animation: none !important;
+  }
+}
