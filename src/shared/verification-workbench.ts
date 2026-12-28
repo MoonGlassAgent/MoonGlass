@@ -67,6 +67,8 @@ export interface VerificationWorkbenchSnapshot {
 export interface WorkbenchEvidence {
   exists: boolean
   rtlHash: string | null
+  /** 证据所属能力域的当前哈希；缺省回退工作区统一哈希。 */
+  currentRtlHash?: string | null
   modifiedAt?: number
 }
 
@@ -127,8 +129,12 @@ export function buildVerificationWorkbench(
     return clause.clauseKind !== 'documentary' && clause.status !== 'DOCUMENTARY'
   })
   const refs = workbenchEvidenceRefs(raw)
+  const currentHashOf = (ref: string): string | null => evidence[ref]?.currentRtlHash ?? currentRtlHash
   const missing = refs.filter((ref) => !evidence[ref]?.exists)
-  const stale = refs.filter((ref) => Boolean(currentRtlHash) && Boolean(evidence[ref]?.rtlHash) && evidence[ref].rtlHash !== currentRtlHash)
+  const stale = refs.filter((ref) => {
+    const scopedHash = currentHashOf(ref)
+    return Boolean(scopedHash) && Boolean(evidence[ref]?.rtlHash) && evidence[ref].rtlHash !== scopedHash
+  })
   const versionCurrent = Boolean(currentRtlHash) && snapshotRtlHash === currentRtlHash
   const snapshotTime = Date.parse(str(state.generatedAt) ?? '')
   // 文件时间存在秒级精度差，容忍 1 秒；比姿态更新的证据需要重新评估
@@ -143,8 +149,8 @@ export function buildVerificationWorkbench(
     if (clause.status === 'PASSED') {
       const proof = strings(clause.evidence).map(normalizeRef)
       const valid = versionCurrent && Number.isFinite(snapshotTime) && proof.length > 0 &&
-        proof.every((ref) => evidence[ref]?.exists && !newer.includes(ref) && (!evidence[ref]?.rtlHash || evidence[ref]?.rtlHash === currentRtlHash)) &&
-        proof.some((ref) => evidence[ref]?.rtlHash === currentRtlHash)
+        proof.every((ref) => evidence[ref]?.exists && !newer.includes(ref) && (!evidence[ref]?.rtlHash || evidence[ref]?.rtlHash === currentHashOf(ref))) &&
+        proof.some((ref) => evidence[ref]?.rtlHash === currentHashOf(ref))
       if (valid) clauses.validPassed += 1
       else clauses.needsRevalidation += 1
       validPassed = valid
@@ -177,7 +183,7 @@ export function buildVerificationWorkbench(
     !currentRtlHash || !snapshotRtlHash ? 'unknown'
       : !versionCurrent || stale.length > 0 ? 'stale'
         : missing.length > 0 ? 'missing'
-          : !Number.isFinite(snapshotTime) || newer.length > 0 || refs.length === 0 || clauses.needsRevalidation > 0 || !refs.some((ref) => evidence[ref]?.rtlHash === currentRtlHash) ? 'unknown'
+          : !Number.isFinite(snapshotTime) || newer.length > 0 || refs.length === 0 || clauses.needsRevalidation > 0 || !refs.some((ref) => evidence[ref]?.rtlHash === currentHashOf(ref)) ? 'unknown'
             : 'current'
   if (versionCurrent && evidenceStatus === 'unknown' && !issues.includes('evidence-unconfirmed')) issues.push('evidence-unconfirmed')
 

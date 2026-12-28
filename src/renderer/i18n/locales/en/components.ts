@@ -21,5 +21,17 @@ export const components: ComponentsMessages = {
     title: 'A UI component crashed',
     description: 'MoonGlass has isolated this UI error; your project files and Agent sessions are intact. Reload the UI; if the problem recurs, use the details below to locate it.',
     reload: 'Reload UI'
+  },
+  mermaid: {
+    badge: 'Mermaid Diagram',
+    loading: 'Rendering Mermaid diagram...',
+    showSource: 'Source',
+    showDiagram: 'Diagram',
+    zoomOut: 'Zoom out',
+    zoomIn: 'Zoom in',
+    zoomReset: 'Reset zoom',
+    expand: 'Fullscreen',
+    closeFullscreen: 'Close fullscreen',
+    renderError: 'Failed to render Mermaid diagram; showing source instead: {reason}'
   }
 }

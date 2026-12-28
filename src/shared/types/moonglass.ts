@@ -103,12 +103,12 @@ export interface ChipProject {
   id: string
   name: string
   description?: string
-  /** 缺省为传统单 IP 项目；integration 使用独立的联邦集成视图。 */
-  projectKind?: import('./federation').ProjectKind
   /** 项目工作目录绝对路径；旧项目缺省时继续使用 MoonGlass 默认 workspace。 */
   workspacePath?: string
   currentPhase: Phase
   phases: Record<Phase, PhaseState>
+  /** 项目关联的工作流包 ID；历史项目缺省时回退官方默认六阶段工作流包。 */
+  workflowPackId?: string
   gitRepo?: string
   edaToolchain: string
   targetProcess?: string
@@ -117,6 +117,15 @@ export interface ChipProject {
   targetPower?: number
   createdAt: string
   updatedAt: string
+}
+
+export interface ProjectCreateInput {
+  name: string
+  description?: string
+  edaToolchain?: string
+  workspacePath?: string
+  initialPhase?: Phase
+  workflowPackId?: string
 }
 
 /** 对外部工程目录的确定性阶段识别结果。 */
@@ -179,20 +188,23 @@ export interface FileContentResult {
   truncated: boolean
 }
 
-// ==================== Verilator 覆盖率明细 ====================
+// ==================== 覆盖率明细 ====================
 
-/** 单个覆盖率检测点（对应 coverage.dat 的一条 C 记录） */
+/** 单个覆盖率检测点（Verilator C 记录或 URG 文本报告条目） */
 export interface CoveragePointDetail {
   /** 源码行号（coverage.dat 的 \x01l 字段） */
   line: number
   /** 源码列号（coverage.dat 的 \x01n 字段，可缺失） */
   column?: number
   /** 检测点类型（coverage.dat 的 \x01t 字段） */
-  kind: 'line' | 'branch' | 'expr' | 'toggle' | 'fsm_state' | 'fsm_arc'
-  /** 检测点语义（coverage.dat 的 \x01o 字段，如 block/if/else，可缺失） */
+  kind: 'line' | 'branch' | 'expr' | 'toggle' | 'fsm_state' | 'fsm_arc' | 'functional'
+  /** 检测点语义（语句、条件组合、翻转方向或功能覆盖 bin，可缺失） */
   origin?: string
-  /** 命中次数（0 表示未覆盖） */
+  /** 命中次数（0 表示未覆盖；URG 行与分支表示已覆盖目标数） */
   hits: number
+  /** URG 目标的应覆盖数量与未覆盖数量；Verilator 单点不填写 */
+  total?: number
+  missing?: number
   /** 例化层级路径（coverage.dat 的 \x01h 字段，可缺失） */
   hierarchy?: string
 }
@@ -204,17 +216,25 @@ export interface CoverageFileDetail {
   points: CoveragePointDetail[]
 }
 
-/** Verilator 覆盖率明细解析结果（coverage-detail.json 的形状） */
+/** 覆盖率明细解析结果（兼容 Verilator coverage-detail.json 与 URG 文本报告） */
 export interface CoverageDetailResult {
   generatedAt: string
   files: CoverageFileDetail[]
-  /** 各类型覆盖率（百分比，与 parseVerilatorCoverage 同口径；无检测点的类型缺失） */
+  source?: 'verilator' | 'urg'
+  /** 项目内原始报告路径，用于下钻完整证据 */
+  reportFiles?: {
+    summary?: string
+    code?: string
+    functional?: string
+  }
+  /** 各类型覆盖率（百分比，保持工具原始口径；无检测点的类型缺失） */
   summary: {
     line?: number
     branch?: number
     expression?: number
     toggle?: number
     fsm?: number
+    functional?: number
   }
 }
 
@@ -250,7 +270,7 @@ export interface ToolDetection {
   found: boolean
   path?: string
   version?: string
-  category?: 'runtime' | 'build' | 'eda' | 'verification' | 'physical'
+  category?: 'runtime' | 'build' | 'eda' | 'verification' | 'physical' | 'cadence' | 'synopsys'
   importance?: 'required' | 'recommended' | 'optional'
   description?: string
   installId?: string
@@ -300,7 +320,7 @@ export interface WaveformOpenResult {
 
 /** 环境自检单项结果：每项对应一条最小端到端链路（编译/综合/形式验证/仿真） */
 export interface EnvSelfCheckItem {
-  id: 'icarus' | 'verible' | 'yosys' | 'sby' | 'cocotb'
+  id: 'icarus' | 'verible' | 'yosys' | 'sby' | 'cocotb' | 'cocotb-verilator'
   passed: boolean
   /** 工具未安装时跳过（passed=false，message 指引安装） */
   skipped?: boolean
@@ -384,7 +404,7 @@ export interface IpTemplateRecord {
   protocols?: string[]
   interfaceRoles?: string[]
   confidence?: number
-  analysisSource?: 'deterministic' | 'pi'
+  analysisSource?: 'deterministic' | 'pi' | 'dsh'
   licenseStatus?: 'identified' | 'unknown' | 'restricted'
   summary?: string
   metadataPath?: string
@@ -454,8 +474,14 @@ export interface LlmProviderConfig {
   baseUrl: string
   /** 由主进程使用 Electron safeStorage 加密后存入 userData/moonglass/llm-providers.json */
   apiKey: string
+  /** safeStorage 密文（仅持久化与解密失败保留使用；界面不得展示） */
+  apiKeyEnc?: string | null
+  /** 原密文无法被当前系统 safeStorage 解密；保留 apiKeyEnc 原值，提示用户重新输入 */
+  keyDecryptionFailed?: boolean
   /** 用户可用的模型 ID 列表（可增删） */
   models: string[]
+  /** 用户显式编辑过模型清单时，重启不再合并预置模型 */
+  modelsCustomized?: boolean
   /**
    * 随每个 API 请求附加的自定义请求头（可选）。
    * 值中的 `{{sessionId}}` 占位符在注入 pi 时按会话替换为稳定短哈希
@@ -466,6 +492,18 @@ export interface LlmProviderConfig {
   enabled: boolean
   /** 预置 Provider 不可删除（字段可改） */
   builtin: boolean
+}
+
+/** 跨 IPC 的 Provider 视图，不包含明文 Key 或 safeStorage 密文。 */
+export interface LlmProviderView extends Omit<LlmProviderConfig, 'apiKey' | 'apiKeyEnc'> {
+  hasApiKey: boolean
+  apiKeyPreview: string
+  storageEncrypted: boolean
+}
+
+/** undefined 保持已有 Key，空串显式清空，非空字符串替换 Key。 */
+export interface LlmProviderUpsertInput extends Omit<LlmProviderConfig, 'apiKey' | 'apiKeyEnc'> {
+  apiKey?: string
 }
 
 /** Provider 连接测试结果 */
@@ -530,6 +568,8 @@ export interface AgentDecisionRequest {
   allowCustom: boolean
   customLabel?: string
   required: boolean
+  /** 高影响 Workbench 操作的服务端审批 ID；仅由主进程审批接口核销。 */
+  controlApprovalId?: string
 }
 
 export interface AgentDecisionResponse {
@@ -574,6 +614,8 @@ export type AgentStreamEvent =
   | { type: 'tool-end'; toolName: string; toolCallId: string; isError: boolean; output: string; decisionRequest?: AgentDecisionRequest }
   | { type: 'agent-start' }
   | { type: 'agent-settled' }
+  | { type: 'session-changed'; info: AgentSessionInfo }
+  | { type: 'user-message'; text: string; images?: ImageAttachment[] }
   | { type: 'status'; message: string }
   | { type: 'error'; message: string }
 
@@ -600,6 +642,37 @@ export interface AgentSessionInfo {
   providersReady: boolean
   /** 切走后仍在后台执行的阶段列表（阶段栏据此显示运行标记） */
   backgroundRunningPhases?: Phase[]
+}
+
+/** 独立 Pi 自由会话的摘要信息（侧边栏 Pi 会话列表项） */
+export interface PiFreeSessionSummary {
+  sessionId: string
+  title: string
+  cwd: string
+  messageCount: number
+  modelLabel: string
+  updatedAt: number
+  isActive: boolean
+  isStreaming: boolean
+}
+
+/** 独立 Pi 自由会话的活动状态（ensure / create / switch / setModel / setCwd 返回） */
+export interface PiFreeSessionInfo {
+  sessionId: string
+  title: string
+  cwd: string
+  isStreaming: boolean
+  modelLabel: string
+  selectedModel: { providerId: string; modelId: string } | null
+  providersReady: boolean
+  updatedAt: number
+  messageCount: number
+}
+
+/** pi-session:event 推送负载 */
+export interface PiFreeEventPayload {
+  sessionId: string
+  event: AgentStreamEvent
 }
 
 /** 单个项目的会话活动聚合（AgentService.sessionActivity 返回，项目卡片徽标据此渲染） */
@@ -671,10 +744,6 @@ export interface VerifBatchRunResult {
   /** 熔断原因（watchdog / diagnostic-control 无进展 / 证据缺失 / 会话异常）；no-evidence 时为 null */
   circuitBreaker: string | null
   errorMessage: string | null
-  /** 本会话累计 Token；查询失败时为 0，并由 tokenStatsComplete=false 明示统计缺口 */
-  tokensUsed: number
-  /** settle 后、dispose 前是否成功取得完整会话用量 */
-  tokenStatsComplete: boolean
   /** 批次会话 JSONL 的归档文件路径；延迟归档下仅当该批次超出保留窗口被真正归档时才有值 */
   archivedTo: string | null
   /** 批次会话 JSONL 保留在会话目录中供只读回看（archivedTo 为 null 且会话文件存在时为 true） */
@@ -687,10 +756,6 @@ export interface VerifBatchLoopResult {
   /** exhausted=队列耗尽正常结束；circuit-break=批次熔断停止后续批次；max-batches=达到批次上限；error=编排异常；user-stop=用户停止托管 */
   stoppedBy: 'exhausted' | 'circuit-break' | 'max-batches' | 'error' | 'user-stop'
   message: string
-  /** 本循环全部批次及等待期间修复会话的累计 Token */
-  tokensUsed: number
-  /** 所有子会话均已结算且成功采集用量；存在查询失败或仍在运行的子会话时为 false */
-  tokenStatsComplete: boolean
 }
 
 // ==================== 验证运行循环（VERIF-RUN-LOOP 批 2，设计文档 §4/§6/§9.1） ====================
@@ -710,7 +775,7 @@ export type VerifRunLoopState =
   | 'stopped'
 
 /** 波段（waveProgress 首个 in-progress 条目；无则 null） */
-export type VerifRunWave = 'W0' | 'W-UT' | 'W-IT' | 'W1' | 'W2' | 'W3'
+export type VerifRunWave = 'W0' | 'W1' | 'W2' | 'W3'
 
 /** 当前拍已派发的动作（无则 null） */
 export interface VerifRunLoopCurrent {
@@ -981,4 +1046,93 @@ export interface VerificationRunStatus {
     notRun: number
     bugsFound: number
   }
+}
+
+export type {
+  CapabilityReportFormat,
+  ExtendedPhaseCapability,
+  MoonglassManagedEnvironmentInput,
+  NormalizedCapabilityEvidence,
+  NormalizedCapabilityFinding,
+  NormalizedCapabilityHardFacts,
+  NormalizedCapabilityVerdict,
+  PhaseCapabilityPlan,
+  ProjectCapabilityAdapterInput,
+  ProjectCapabilityAdapterManifest,
+  ProjectCapabilityAdapterStatus,
+  ProjectCapabilityEvidenceStatus,
+  ProjectEnvironmentBinding,
+  ProjectEnvironmentRole,
+  ResolvedPhaseCapabilityRoute,
+  UserEnvironmentApprovalMode,
+  UserEnvironmentCapability,
+  UserEnvironmentEvidenceStatus,
+  UserEnvironmentCommand,
+  UserEnvironmentExecutionMode,
+  UserEnvironmentMode,
+  UserEnvironmentPhase,
+  UserEnvironmentProfile,
+  UserEnvironmentProfileInput,
+  UserEnvironmentRunArtifact,
+  UserEnvironmentRunRecord,
+  UserEnvironmentShell,
+  UserEnvironmentVerification
+} from '@moonglass/eda-bridge'
+
+export type {
+  PostureAction,
+  PostureBlocker,
+  PostureCoverageMetric,
+  PostureFormalItem,
+  PostureSpecGapFolded,
+  PostureTestcaseReference,
+  PostureTraceRow,
+  PostureTraceScenario,
+  PostureView,
+  PostureWarning
+} from '@moonglass/verification-intelligence-engine'
+
+// ==================== 主进程托管多轮子 Agent ====================
+
+export type SubagentRole = 'worker' | 'scout' | 'reviewer' | 'rtl-module-worker' | string
+
+export type SubagentStatus = 'starting' | 'running' | 'idle' | 'completed' | 'failed' | 'aborted'
+
+export interface SubagentRecord {
+  id: string
+  projectId: string
+  parentPhase: Phase
+  sessionName: string
+  role: SubagentRole
+  label: string
+  status: SubagentStatus
+  readonly: boolean
+  modelLabel: string
+  turns: number
+  lastOutputPreview: string
+  errorMessage?: string
+  createdAt: string
+  updatedAt: string
+}
+
+// ==================== 渐进式严谨：一键升格为正式交付 ====================
+
+export interface SignoffPromotionAuditItem {
+  checkId: string
+  checkName: string
+  category: 'hard-fact' | 'process-signoff'
+  passed: boolean
+  severity: 'error' | 'warning' | 'info'
+  message: string
+}
+
+export interface SignoffPromotionResult {
+  project: ChipProject
+  previousWorkflowPackId: string
+  targetWorkflowPackId: string
+  checkpointSaved: boolean
+  reportPath: string
+  auditItems: SignoffPromotionAuditItem[]
+  satisfiedCount: number
+  gapCount: number
 }

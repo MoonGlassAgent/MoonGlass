@@ -49,6 +49,8 @@ export type GuidanceMessageKey =
   | 'verification.actionTexts.continueW2Default'
   | 'verification.actionTexts.w3Title'
   | 'verification.actionTexts.w3Detail'
+  | 'verification.actionTexts.runFormalSupplementTitle'
+  | 'verification.actionTexts.runFormalSupplementDetail'
   | 'verification.actionTexts.clarifySpecTitle'
   | 'verification.actionTexts.clarifySpecDetail'
   | 'verification.actionTexts.clarifySpecDocsTitle'
@@ -171,22 +173,26 @@ export interface GuidanceHole {
 }
 
 export interface GuidanceState {
+  rtlHash?: string
+  /** 场景方法、严重度与证据状态用于影响回归及 Formal 补强调度 */
+  scenarios?: Array<{ id?: string; method?: 'simulation' | 'formal-candidate' | 'static'; criticality?: number; status?: string; reachCount: number; state: { freshness: string; judgment: string } }>
   criticalOpen?: string[]
   verificationIntents?: GuidanceIntent[]
   specGaps?: Array<{ id: string; title: string; action: string; confidence: string }>
   coverageHoles?: GuidanceHole[]
   regressions?: Array<{ passed: boolean; testsTotal: number; coverage: Record<string, number> }>
-  formalResults?: Array<{ status: string; mode: string; scenarioId?: string; obligation?: 'required' | 'supplemental'; classification?: string }>
+  formalResults?: Array<{ status: string; mode: string; scenarioId?: string; outcome?: string; rtlHash?: string; obligation?: 'required' | 'supplemental'; classification?: string }>
   closureAssessment?: { status: string; blockers: string[]; warnings: string[]; residualRisks: string[]; nextActions: string[]; metrics: { impactUnknown: number } }
-  signoffPackage?: {
-    status: string
-    semanticFingerprint?: string
-    finalApproval?: { approver: string; rationale: string; approvedAt: string; semanticFingerprint: string }
-  }
   multiOracle?: { criticalInsufficient: string[]; conflicts: string[] }
   explorationHistory?: { saturation: { status: string; completedRounds: number; noProgressStreak: number; explanation: string } }
   mutationAssessment?: { status: string; weightedScore: number | null; threshold: number; blockingSurvivors: string[] }
   residualRiskRegister?: Array<{ id: string; title: string; approved: boolean; approvalRequired: boolean }>
+  /** 签核语义身份与最终签发投影；证据清单路径不参与审批复用判断 */
+  signoffPackage?: {
+    status: string
+    semanticFingerprint?: string
+    finalApproval?: { decision: string; approver: string; approvedAt: string; semanticFingerprint: string; legacyAnchor: boolean }
+  }
   /** 波段进度（W1-W3，展示层契约；缺失时回退旧线性七步；旧快照可能仍含 W0 条目） */
   waveProgress?: WaveProgressEntry[]
   /** 规格映射完备性矩阵（展示层契约） */
@@ -200,7 +206,7 @@ type NormalizedGuidanceState = Omit<GuidanceState, 'criticalOpen' | 'verificatio
   specGaps: Array<{ id: string; title: string; action: string; confidence: string }>
   coverageHoles: GuidanceHole[]
   regressions: Array<{ passed: boolean; testsTotal: number; coverage: Record<string, number> }>
-  formalResults: Array<{ status: string; mode: string; scenarioId?: string; obligation?: 'required' | 'supplemental'; classification?: string }>
+  formalResults: Array<{ status: string; mode: string; scenarioId?: string; outcome?: string; rtlHash?: string; obligation?: 'required' | 'supplemental'; classification?: string }>
 }
 
 /** 把可能缺失的数组字段归一化为空数组，避免旧版/部分态势 JSON 导致 .filter 崩溃。 */
@@ -235,6 +241,7 @@ export const VERIFICATION_DERIVED_ACTION_IDS: readonly string[] = [
   'wave-w1',
   'wave-w2',
   'wave-w3',
+  'run-formal-supplement',
   'clarify-spec',
   'clarify-spec-docs',
   'fix-regressions',
@@ -338,10 +345,12 @@ function moduleNames(state: NormalizedGuidanceState): string[] {
   return names.slice(0, 4)
 }
 
+const SIMULATION_ROUTE_PROMPT = '先用 get_project_environment_plan 核对 VERIF.simulate/coverage 路由；已绑定客户环境时使用 run_project_capability(capability="simulate", purpose="regression", scenarioIds=[...]) 与商业 SV TB，仅内置回退时使用 run_simulation(scenarioIds=[...]) 与 TOP Cocotb 环境。'
+
 /** 生成给 Agent 看的、可直接复用的“下一步”提示。 */
 function nextStepPrompt(title: string, scenarioIds: string[], detail: string): string {
   const ids = scenarioIds.slice(0, 3).join('、')
-  return `请执行“${title}”：${detail}${ids ? `\n相关场景：${ids}。` : ''}\n读取对应 RTL、VI/SCN 与原始证据；场景执行一律用 run_simulation(scenarioIds=...) 绑定场景，命中登记与态势刷新由工具自动完成，禁止手写 scenario_hits.json 或宣布执行派生状态。`
+  return `请执行“${title}”：${detail}${ids ? `\n相关场景：${ids}。` : ''}\n读取对应 RTL、VI/SCN 与原始证据；${SIMULATION_ROUTE_PROMPT}命中登记与态势刷新由工具自动完成，禁止手写 scenario_hits.json 或宣布执行派生状态。`
 }
 
 export function deriveVerificationActions(state: GuidanceState, tr: GuidanceTranslate): VerificationAction[] {
@@ -368,6 +377,23 @@ export function deriveVerificationActions(state: GuidanceState, tr: GuidanceTran
   const saturation = s.explorationHistory?.saturation
   const mutation = s.mutationAssessment
   const unapprovedResidual = s.residualRiskRegister?.filter((item) => item.approvalRequired && !item.approved) ?? []
+  const formallyProved = new Set(s.formalResults.filter((item) => item.scenarioId
+    && item.status === 'PASS'
+    && (item.outcome === 'PROVEN' || item.outcome === 'PROVEN_UNREACHABLE')
+    && Boolean(s.rtlHash && item.rtlHash === s.rtlHash)).map((item) => item.scenarioId))
+  const pendingFormalCandidates = (s.scenarios ?? []).filter((scenario) => scenario.id
+    && scenario.method === 'formal-candidate'
+    && (scenario.criticality ?? 0) >= 0.8
+    && !['WAIVED', 'BLOCKED_BY_SPEC'].includes(scenario.status ?? '')
+    && !formallyProved.has(scenario.id))
+  const formalSupplementAction = (): VerificationAction => ({
+    id: 'run-formal-supplement',
+    priority: 'P0',
+    title: tr('verification.actionTexts.runFormalSupplementTitle'),
+    detail: tr('verification.actionTexts.runFormalSupplementDetail', { count: pendingFormalCandidates.length }),
+    count: pendingFormalCandidates.length,
+    prompt: `对以下 formal-candidate 场景执行 Formal 补强：${pendingFormalCandidates.map((item) => item.id).join('、')}。先用 get_project_environment_plan 核对 VERIF.formal 路由；客户 Formal 已就绪时使用 run_project_capability(capability="formal", purpose="regression", scenarioIds=[单个场景ID])，适配器解析器必须确定性输出 formalResult.outcome/mode/scenarioId 及真实 property/trace；内置回退且 sby 就绪时使用 run_formal_verification(mode="prove", scenarioId=..., obligation="supplemental")。仿真 VERIFIED 不等于 Formal 已补强；只有当前 rtlHash 下 PROVEN/PROVEN_UNREACHABLE 才算完成，BMC BOUND_EXHAUSTED、UNKNOWN、ERROR 或工具未就绪必须如实报告，禁止静默跳过或伪写证明。`
+  })
 
   // 波段感知主行动（展示层契约）：waveProgress 存在时，按 W1→W2→W3 波段状态给出主行动，
   // 避免被“文档级 TBD 清理”这类低价值动作长期占住“下一步”。
@@ -387,7 +413,7 @@ export function deriveVerificationActions(state: GuidanceState, tr: GuidanceTran
         title: tr('verification.actionTexts.continueW1Title'),
         detail: tr('verification.actionTexts.continueW1Detail', { covered: w1Covered, total: w1.specClauseTotal ?? 0 }),
         count: (w1.specClauseTotal ?? 0) - w1Covered,
-        prompt: '继续 W1 基础功能：为规格映射矩阵中尚未覆盖的可验证规格条款补充验证 Intent 与 testcase（每条条款至少一条 happy path），用 register_verification_intents 登记（wave=basic），run_simulation 绑定 scenarioIds 执行；本波结束后读取返回的未覆盖点定位与 coverage-detail.json，把未覆盖行/分支作为 W2 定向激励输入。'
+        prompt: `继续 W1 基础功能：为规格映射矩阵中尚未覆盖的可验证规格条款补充验证 Intent 与 testcase（每条条款至少一条 happy path），用 register_verification_intents 登记（wave=basic）。${SIMULATION_ROUTE_PROMPT}本波结束后读取返回的未覆盖点定位与 coverage-detail.json，把未覆盖行/分支作为 W2 定向激励输入。`
       })
     } else if (w2 && w2.status === 'in-progress') {
       actions.push({
@@ -396,17 +422,24 @@ export function deriveVerificationActions(state: GuidanceState, tr: GuidanceTran
         title: tr('verification.actionTexts.continueW2Title'),
         detail: w2.topics?.length ? tr('verification.actionTexts.continueW2Topics', { topics: w2.topics.map((topic) => topic.name).join(tr('verification.guidance.listJoin')) }) : tr('verification.actionTexts.continueW2Default'),
         count: Math.max(0, (w2.scenarioCount ?? 0) - (w2.passedCount ?? 0)),
-        prompt: '继续 W2 增补：按主题波执行剩余场景（wave=corner + topic），同组聚类一次 authoring 多条 testcase，run_simulation 绑定多个 scenarioIds；每波结束采集轻量覆盖率（rtlCoverage 缺省开启），按未覆盖点定位分类 C1-C6 并优先安排定向激励，禁止只靠增加随机 seed。'
+        prompt: `继续 W2 增补：按主题波执行剩余场景（wave=corner + topic），同组聚类一次 authoring 多条 testcase。${SIMULATION_ROUTE_PROMPT}每波结束按路由采集轻量覆盖率（客户路径由适配器归一化覆盖率指标，内置路径 rtlCoverage 缺省开启），按未覆盖点定位分类 C1-C6 并优先安排定向激励，禁止只靠增加随机 seed。`
       })
     } else if (w3 && w3.status === 'in-progress') {
-      actions.push({
-        id: 'wave-w3',
-        priority: 'P0',
-        title: tr('verification.actionTexts.w3Title'),
-        detail: tr('verification.actionTexts.w3Detail'),
-        count: 1,
-        prompt: '推进 W3 签核：使用 coverageOptimization="O0" 重新采集覆盖率并核对 coverageCollectionId/status/error，采集失败或未更新时不得使用历史覆盖率（旧 rtlHash 数据门禁不采信），再执行覆盖率闭合、Formal、Mutation、全量回归，处理残余风险审批，完成后 review_verification_evidence。'
-      })
+      const awaitingFinalApproval = s.signoffPackage?.status === 'READY_FOR_HUMAN_SIGNOFF' || s.signoffPackage?.status === 'CONDITIONALLY_READY'
+      if (pendingFormalCandidates.length > 0) {
+        actions.push(formalSupplementAction())
+      } else {
+        actions.push({
+          id: 'wave-w3',
+          priority: 'P0',
+          title: tr('verification.actionTexts.w3Title'),
+          detail: tr('verification.actionTexts.w3Detail'),
+          count: 1,
+          prompt: awaitingFinalApproval
+            ? `完成 W3 最终签发：当前证据已具备人工签核条件，语义指纹为 ${s.signoffPackage?.semanticFingerprint ?? '见 signoff-package.json'}。只读取 signoff-package.json、原始证据与 signoff-approvals.json，审查后通过 request_user_decision 请求工程师最终签发；禁止重新采集覆盖率、重跑回归/Formal/Mutation 或重建证据。若审查发现证据冲突或失败，先报告冲突并使旧签发失效，不得请求批准。`
+            : `推进 W3 签核：RTL 变更后先重新采集覆盖率（旧 rtlHash 数据门禁不采信）。${SIMULATION_ROUTE_PROMPT}客户路径由适配器输出 Group/Covergroup 等功能覆盖率，内置签核回归使用 run_simulation(coverageOptimization="O0") 保留全部插桩点；再按各自路由执行覆盖率闭合、Formal、Mutation、全量回归，处理残余风险审批，完成后 review_verification_evidence。`
+        })
+      }
     }
   }
 
@@ -455,6 +488,10 @@ export function deriveVerificationActions(state: GuidanceState, tr: GuidanceTran
     })
   }
 
+  if (pendingFormalCandidates.length > 0 && !actions.some((item) => item.id === 'run-formal-supplement')) {
+    actions.push(formalSupplementAction())
+  }
+
   // P0：已到达但无法观察裁决 → 补 Checker/断言
   if (observation.length > 0) {
     actions.push({
@@ -475,7 +512,7 @@ export function deriveVerificationActions(state: GuidanceState, tr: GuidanceTran
       title: tr('verification.actionTexts.runBatchTitle'),
       detail: tr('verification.actionTexts.runBatchDetail', { count: notRun.length, moduleHint }),
       count: notRun.length,
-      prompt: nextStepPrompt(tr('verification.actionTexts.runBatchTitle'), notRun.map((h) => h.scenarioId), `调用 select_next_verification_batch 选最高优先级场景${moduleHint}，用现有 Cocotb 环境执行真实回归，把 hit/verdict/证据写回 scenario_hits.json 与结果目录。`)
+      prompt: nextStepPrompt(tr('verification.actionTexts.runBatchTitle'), notRun.map((h) => h.scenarioId), `调用 select_next_verification_batch 选最高优先级场景${moduleHint}，按当前能力路由使用客户商业 SV TB 或内置 TOP Cocotb 环境执行真实回归，由执行工具自动写回 hit/verdict/证据与 scenario_hits.json。`)
     })
   }
 
@@ -486,18 +523,21 @@ export function deriveVerificationActions(state: GuidanceState, tr: GuidanceTran
       title: tr('verification.actionTexts.runNextBatchTitle'),
       detail: tr('verification.actionTexts.runNextBatchDetail', { count: stimulus.length, moduleHint }),
       count: stimulus.length,
-      prompt: nextStepPrompt(tr('verification.actionTexts.runNextBatchTitle'), stimulus.map((h) => h.scenarioId), `调用 select_next_verification_batch 选最高优先级场景${moduleHint}，用现有 Cocotb 环境生成定向激励、run_simulation、记录 scenario_hits/波形，关闭 C3 激励缺失 hole。`)
+      prompt: nextStepPrompt(tr('verification.actionTexts.runNextBatchTitle'), stimulus.map((h) => h.scenarioId), `调用 select_next_verification_batch 选最高优先级场景${moduleHint}，按当前能力路由使用客户商业 SV TB 或内置 TOP Cocotb 环境生成定向激励并执行回归，由工具自动登记 scenario_hits、波形与诊断账本，关闭 C3 激励缺失 hole。`)
     })
   }
 
-  if (impactUnknown > 0) {
+  const runnableImpactCount = (state.scenarios ?? []).filter((scenario) =>
+    scenario.state.freshness === 'IMPACT_UNKNOWN' && (scenario.reachCount > 0 || scenario.state.judgment !== 'UNKNOWN')
+  ).length
+  if (impactUnknown > 0 && (state.scenarios === undefined || runnableImpactCount > 0)) {
     actions.push({
       id: 'refresh-change-impact',
       priority: 'P0',
       title: tr('verification.actionTexts.changeImpactTitle'),
       detail: tr('verification.actionTexts.changeImpactDetail', { count: impactUnknown }),
       count: impactUnknown,
-      prompt: '读取 closure-assessment.json，对 freshness=IMPACT_UNKNOWN 的场景执行保守影响分析；证明无关的记录结构证据，其余用 run_simulation(scenarioIds=...) 执行受影响回归，rtlHash 由工具自动绑定当前值。'
+      prompt: '读取 closure-assessment.json，对 freshness=IMPACT_UNKNOWN 的场景执行保守影响分析；证明无关的记录结构证据，其余按当前阶段能力路由执行受影响回归：已绑定客户仿真环境时使用 run_project_capability，仅内置回退时使用 run_simulation(scenarioIds=...)，rtlHash 由工具自动绑定当前值。'
     })
   }
 
@@ -517,7 +557,7 @@ export function deriveVerificationActions(state: GuidanceState, tr: GuidanceTran
       title: tr('verification.actionTexts.completeOracleTitle'),
       detail: tr('verification.actionTexts.completeOracleDetail', { count: oracleInsufficient }),
       count: oracleInsufficient,
-      prompt: '为关键 Scenario 补充不同 independenceDomain 的有效 Oracle（Scoreboard、Architecture Assertion、Protocol Checker 或 Formal），把 verdict、证据路径与 rtlHash 写入 oracle_verdicts.json。'
+      prompt: '为关键 Scenario 补充不同 independenceDomain 的有效 Oracle（Scoreboard、Architecture Assertion、Protocol Checker 或 Formal）。已绑定客户仿真时使用 run_project_capability，由适配器解析器确定性输出 oracleVerdicts 并自动发布 oracle_verdicts.json；仅内置回退时沿用 run_simulation 自动登记，禁止 Agent 手工转录 sim.log 或手写 verdict。'
     })
   }
 
@@ -575,10 +615,7 @@ export function deriveVerificationActions(state: GuidanceState, tr: GuidanceTran
       prompt: '选择最高优先级未闭环 Intent，执行适合的 Simulation、Assertion、Formal 或 Static 方法，保存原始证据并重新生成态势。'
     })
   }
-  const finalSigned = s.signoffPackage?.status !== 'NOT_READY'
-    && Boolean(s.signoffPackage?.semanticFingerprint)
-    && s.signoffPackage?.finalApproval?.semanticFingerprint === s.signoffPackage?.semanticFingerprint
-  if (open === 0 && failedRegressions + failedFormal === 0 && !finalSigned) {
+  if (open === 0 && failedRegressions + failedFormal === 0) {
     actions.push({
       id: 'signoff-review',
       priority: 'P2',
@@ -652,13 +689,22 @@ export function deriveVerificationSteps(state: GuidanceState | null, tr: Guidanc
   const blockingHoles = s.coverageHoles.filter((item) => item.blocking).length
   const formalFailed = s.formalResults.filter((item) => item.status === 'FAIL' || (item.obligation === 'required' && ['ERROR', 'UNKNOWN'].includes(item.status))).length
   const supplementalFormalErrors = s.formalResults.filter((item) => item.obligation !== 'required' && ['ERROR', 'UNKNOWN'].includes(item.status)).length
+  const provedScenarioIds = new Set(s.formalResults.filter((item) => item.scenarioId
+    && item.status === 'PASS'
+    && (item.outcome === 'PROVEN' || item.outcome === 'PROVEN_UNREACHABLE')
+    && Boolean(s.rtlHash && item.rtlHash === s.rtlHash)).map((item) => item.scenarioId))
+  const pendingFormalCount = (s.scenarios ?? []).filter((scenario) => scenario.id
+    && scenario.method === 'formal-candidate'
+    && (scenario.criticality ?? 0) >= 0.8
+    && !['WAIVED', 'BLOCKED_BY_SPEC'].includes(scenario.status ?? '')
+    && !provedScenarioIds.has(scenario.id)).length
   const steps: VerificationStep[] = [
     { id: 'planning', label: tr('verification.stepLabels.planning'), status: intents.length ? 'completed' : 'running', detail: intents.length ? tr('verification.stepDetails.intentCount', { count: intents.length }) : tr('verification.stepDetails.waitIntents') },
     { id: 'environment', label: tr('verification.stepLabels.environment'), status: s.regressions.length ? 'completed' : 'running', detail: s.regressions.length ? tr('verification.stepDetails.envReady') : tr('verification.stepDetails.envWaiting') },
     { id: 'regression', label: tr('verification.stepLabels.regression'), status: regressionsPassed ? 'completed' : s.regressions.length ? 'blocked' : 'pending', detail: s.regressions.length ? (regressionsPassed ? tr('verification.stepDetails.regressionPassed') : tr('verification.stepDetails.regressionFailed')) : tr('verification.stepDetails.notExecuted') },
     { id: 'risk', label: tr('verification.stepLabels.risk'), status: closure === 100 ? 'completed' : intents.length ? 'running' : 'pending', detail: tr('verification.stepDetails.intentClosure', { closed, total: intents.length }) },
     { id: 'coverage', label: tr('verification.stepLabels.coverage'), status: blockingHoles === 0 && intents.length ? 'completed' : blockingHoles ? 'blocked' : 'pending', detail: blockingHoles ? tr('verification.stepDetails.blocking', { count: blockingHoles }) : tr('verification.stepDetails.noBlocking') },
-    { id: 'formal', label: tr('verification.stepLabels.formal'), status: formalFailed ? 'blocked' : supplementalFormalErrors ? 'running' : s.formalResults.length ? 'completed' : 'pending', detail: formalFailed ? tr('verification.stepDetails.formalFailed', { count: formalFailed }) : supplementalFormalErrors ? tr('verification.stepDetails.formalToolLimited', { count: supplementalFormalErrors }) : s.formalResults.length ? tr('verification.stepDetails.formalEvidence', { count: s.formalResults.length }) : tr('verification.stepDetails.formalRun') },
+    { id: 'formal', label: tr('verification.stepLabels.formal'), status: formalFailed ? 'blocked' : pendingFormalCount || supplementalFormalErrors ? 'running' : s.formalResults.length ? 'completed' : 'pending', detail: formalFailed ? tr('verification.stepDetails.formalFailed', { count: formalFailed }) : pendingFormalCount ? tr('verification.stepDetails.formalRun') : supplementalFormalErrors ? tr('verification.stepDetails.formalToolLimited', { count: supplementalFormalErrors }) : s.formalResults.length ? tr('verification.stepDetails.formalEvidence', { count: s.formalResults.length }) : tr('verification.stepDetails.formalRun') },
     // 签核步骤只有"人已签核"才算 completed。闭环条件满足只意味着可以进入人工审查，
     // 因此状态是 running（等待审查），不是 completed——旧实现把它标成 completed 而 detail
     // 同时写"等待审查"，等于在没有签核的情况下显示"签核已完成"（界面结论不可信来源之一）。

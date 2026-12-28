@@ -42,10 +42,10 @@ const SIGNOFF_KEYS: Record<VerificationWorkbenchSnapshot['signoff']['status'], M
 /** 证据清单只显示前几条，避免长清单把结论挤出视野 */
 const REF_PREVIEW_LIMIT = 3
 
-function refs(list: string[]): string {
+function refs(list: string[], t: ReturnType<typeof useTranslation>['t']): string {
   const shown = list.slice(0, REF_PREVIEW_LIMIT)
-  const more = list.length > REF_PREVIEW_LIMIT ? ` 等 ${list.length} 项` : ''
-  return `${shown.join('、')}${more}`
+  const more = list.length > REF_PREVIEW_LIMIT ? ` ${t('common.listMore', { count: list.length })}` : ''
+  return `${shown.join(t('common.listSeparator'))}${more}`
 }
 
 export function WorkbenchConclusion({ snapshot }: { snapshot: VerificationWorkbenchSnapshot | null }): React.JSX.Element {
@@ -115,8 +115,8 @@ export function WorkbenchConclusion({ snapshot }: { snapshot: VerificationWorkbe
       <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
         <span className="font-medium text-zinc-500">{t('verification.workbench.evidenceTitle')}</span>
         <span className={evidenceTone}>{t(EVIDENCE_KEYS[snapshot.evidence.status])}</span>
-        {snapshot.evidence.missing.length > 0 && <span className="text-red-700">{t('verification.workbench.evidenceMissingList', { list: refs(snapshot.evidence.missing) })}</span>}
-        {snapshot.evidence.stale.length > 0 && <span className="text-amber-700">{t('verification.workbench.evidenceStaleList', { list: refs(snapshot.evidence.stale) })}</span>}
+        {snapshot.evidence.missing.length > 0 && <span className="text-red-700">{t('verification.workbench.evidenceMissingList', { list: refs(snapshot.evidence.missing, t) })}</span>}
+        {snapshot.evidence.stale.length > 0 && <span className="text-amber-700">{t('verification.workbench.evidenceStaleList', { list: refs(snapshot.evidence.stale, t) })}</span>}
       </div>
       {(snapshot.clauseDetails?.length ?? 0) > 0 && <>
         <button type="button" onClick={() => setShowClauses((open) => !open)} className="mt-2 inline-flex items-center gap-1 text-[11px] text-zinc-500 hover:text-zinc-700">

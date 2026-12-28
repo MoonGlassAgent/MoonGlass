@@ -57,7 +57,7 @@ function RootCauseRecordRow({ record, outcome }: { record: RootCauseRecordView; 
     </div>
     {record.refutedHypotheses.length > 0 && <div className="mt-0.5 flex items-center gap-1 pl-4 text-[11px] text-zinc-400">
       <CornerDownRight size={11} className="shrink-0" />
-      <span>{t('verifRun.rootCause.refutedBy', { ids: record.refutedHypotheses.join('、') })}</span>
+      <span>{t('verifRun.rootCause.refutedBy', { ids: record.refutedHypotheses.join(t('common.listSeparator')) })}</span>
     </div>}
     {record.verdict === 'confirmed' && <div className="mt-1 pl-4">
       {record.rootCause && <p className="font-medium text-zinc-800">{record.rootCause}</p>}

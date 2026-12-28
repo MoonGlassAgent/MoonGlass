@@ -4,6 +4,8 @@ import * as monaco from 'monaco-editor/editor/editor.api'
 import 'monaco-editor/basic-languages/monaco.contribution'
 import editorWorker from 'monaco-editor/editor/editor.worker?worker'
 import { useTranslation } from '../i18n'
+import { fileLanguage, registerEdaLogLanguage } from '../utils/eda-log-language'
+export { fileLanguage } from '../utils/eda-log-language'
 
 loader.config({ monaco })
 
@@ -45,21 +47,6 @@ function registerHdlLanguage(monacoApi: Monaco): void {
   })
 }
 
-export function fileLanguage(filePath: string): string {
-  const name = filePath.split(/[\\/]/).pop()?.toLowerCase() ?? ''
-  const ext = name.split('.').pop() ?? ''
-  if (/^(log|out|rpt)$/.test(ext) || name.includes('log')) return 'plaintext'
-  const map: Record<string, string> = {
-    v: 'systemverilog', vh: 'systemverilog', sv: 'systemverilog', svh: 'systemverilog',
-    c: 'cpp', cpp: 'cpp', h: 'cpp', hpp: 'cpp', py: 'python', pl: 'perl', pm: 'perl',
-    tcl: 'tcl', sdc: 'tcl', js: 'javascript', jsx: 'javascript', ts: 'typescript', tsx: 'typescript',
-    json: 'json', yaml: 'yaml', yml: 'yaml', md: 'markdown', xml: 'xml', html: 'html', htm: 'html',
-    css: 'css', scss: 'scss', sh: 'shell', bash: 'shell', zsh: 'shell', ps1: 'powershell',
-    bat: 'bat', cmd: 'bat', ini: 'ini', cfg: 'ini', makefile: 'plaintext', mk: 'plaintext'
-  }
-  return name === 'makefile' ? 'plaintext' : map[ext] ?? 'plaintext'
-}
-
 interface CodeViewerProps {
   path: string
   content: string
@@ -73,8 +60,8 @@ interface CodeViewerProps {
 
 export function CodeViewer({ path, content, line, column, revealKey, findRequestKey = 0, wordWrap = false, fontSize = 13 }: CodeViewerProps): React.JSX.Element {
   const { t } = useTranslation()
-  const [theme, setTheme] = useState<'vs' | 'vs-dark'>(() =>
-    document.documentElement.dataset.colorMode === 'dark' ? 'vs-dark' : 'vs'
+  const [theme, setTheme] = useState<'moonglass-light' | 'moonglass-dark'>(() =>
+    document.documentElement.dataset.colorMode === 'dark' ? 'moonglass-dark' : 'moonglass-light'
   )
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null)
   const findInputRef = useRef<HTMLInputElement | null>(null)
@@ -109,24 +96,12 @@ export function CodeViewer({ path, content, line, column, revealKey, findRequest
   }
 
   useEffect(() => {
-    const sync = (): void => setTheme(document.documentElement.dataset.colorMode === 'dark' ? 'vs-dark' : 'vs')
+    const sync = (): void => setTheme(document.documentElement.dataset.colorMode === 'dark' ? 'moonglass-dark' : 'moonglass-light')
     window.addEventListener('moonglass-color-mode-change', sync)
     window.addEventListener('moonglass-system-color-change', sync)
     return () => {
       window.removeEventListener('moonglass-color-mode-change', sync)
       window.removeEventListener('moonglass-system-color-change', sync)
-    }
-  }, [])
-
-  // 卸载时显式销毁 model：@monaco-editor/react 卸载只 dispose 编辑器，
-  // model 按 path URI 缓存在 Monaco 全局注册表里，关 Tab 不清理会逐文件累积泄漏
-  useEffect(() => {
-    return () => {
-      const editor = editorRef.current
-      const model = editor?.getModel()
-      editor?.dispose()
-      model?.dispose()
-      editorRef.current = null
     }
   }, [])
 
@@ -175,7 +150,10 @@ export function CodeViewer({ path, content, line, column, revealKey, findRequest
         value={content}
         language={language}
         theme={theme}
-        beforeMount={registerHdlLanguage}
+        beforeMount={(monacoApi) => {
+          registerHdlLanguage(monacoApi)
+          registerEdaLogLanguage(monacoApi)
+        }}
         onMount={(editor) => {
           editorRef.current = editor
           if (line) {

@@ -4,9 +4,9 @@
 
 MoonGlass 是面向 ASIC/SoC 工程师的芯片开发全流程 AI 工作台。它把需求、规格、架构、RTL、验证、质量和综合组织成一条可追踪、可审查、可恢复的工程链，让 Agent 的工作结果不仅是“生成了一段代码”，而是能够逐步形成设计文件、验证证据、问题记录和交付报告。
 
-当前产品版本：**v1.3.5** ｜ Windows x64 ｜ [本轮公开更新说明](./RELEASE-NOTES-v1.3.5-ZH-CN.md)
+当前产品版本：**v1.5.0** ｜ Windows x64 ｜ [本轮公开更新说明](./RELEASE-NOTES-v1.5.0-ZH-CN.md)
 
-[下载 v1.3.5 绿色版](https://github.com/MoonGlassAgent/MoonGlass/releases/tag/v1.3.5) · [在线使用手册](https://moonglassagent.github.io/MoonGlass/) · [AIGV 方法学说明](./docs/MoonGlass-AIGV验证方法学.html) · [问题与讨论](https://github.com/MoonGlassAgent/MoonGlass/issues)
+[下载 v1.5.0 绿色版](https://github.com/MoonGlassAgent/MoonGlass/releases/tag/v1.5.0) · [在线使用手册](https://moonglassagent.github.io/MoonGlass/) · [AIGV 方法学说明](./docs/MoonGlass-AIGV验证方法学.html) · [问题与讨论](https://github.com/MoonGlassAgent/MoonGlass/issues)
 
 ## MoonGlass 能做什么
 
@@ -48,6 +48,16 @@ MoonGlass 的验证重点不是只运行几个测试，而是建立“规格语�
 
 详细说明：[MoonGlass AIGV 2.0 白皮书](./docs/MoonGlass-AIGV-2.0白皮书.html) ｜ [AIGV 方法学论文](./docs/MoonGlass-AIGV验证方法学.html)
 
+## v1.5.0 工作台与开放插件平台
+
+v1.5.0 将工作台升级为对话优先的 MoonGlass 2.0 主壳（`WorkbenchShell`），并引入开放插件平台与 WorkflowPack 工作流插件化：
+
+- **对话优先工作台主壳**：左侧项目/会话导航、阶段切换弹窗、命令面板、注意力中心与 `mg://` 实体联动，输入区常显上下文占用。
+- **插件化能力与开放扩展**：6 大项目能力与 4 大全局资产内置插件化；外部插件支持 MCP、Skills 与隔离沙箱 UI。
+- **WorkflowPack 与快速设计**：支持标准六阶段与 IP 融合快速设计工作流，快速设计产物可一键升格为正式签核交付。
+- **通用子 Agent 与多顶层 DUT**：内置 scout / worker / reviewer 子 Agent 角色，支持并行探索、实现与审查；强化多交付顶层验证支持。
+- **中英文双语界面**：设置中切换中文 / English，覆盖界面、门禁名称、主进程通知与桌宠提示。
+
 ## 主要能力
 
 | 能力 | 说明 |
@@ -61,7 +71,7 @@ MoonGlass 的验证重点不是只运行几个测试，而是建立“规格语�
 | RTL Design Browser | 层次树、源码、信号列表、Driver/Load 追踪和跨层次定位 |
 | IP 模板库 | 用户导入 IP 路径，自动识别、索引并在架构、RTL 和验证阶段提供复用建议 |
 | 多模型服务 | OpenAI 兼容接口及多个 Provider；连接测试、模型切换、失败恢复和状态保持 |
-| 主题与交付 | 浅色、深色、跟随系统；Windows x64 ZIP 绿色版，包含 MIC_NPU Demo，无需安装 |
+| 主题与交付 | 浅色、深色、跟随系统；Windows x64 安装包与 ZIP 绿色版，包含 MIC_NPU Demo，无需安装 |
 
 ## 界面预览
 
@@ -75,7 +85,7 @@ MoonGlass 的验证重点不是只运行几个测试，而是建立“规格语�
 
 ## 快速开始
 
-普通用户可下载 [Windows x64 v1.3.5 绿色版](https://github.com/MoonGlassAgent/MoonGlass/releases/tag/v1.3.5)，完整解压后运行 `MoonGlass.exe`。绿色版包含 MIC_NPU Demo，但不包含用户模型配置、API Key 或会话数据。首次使用：
+普通用户可在 [GitHub Release v1.5.0](https://github.com/MoonGlassAgent/MoonGlass/releases/tag/v1.5.0) 下载 Windows x64 安装包或绿色版：安装包双击安装；绿色版完整解压后运行 `MoonGlass.exe`。绿色版包含 MIC_NPU Demo，但不包含用户模型配置、API Key 或会话数据。首次使用：
 
 1. 在“设置”中配置模型 Provider、API Key、Base URL 和模型列表。
 2. 在“设置”中检查开发环境与 EDA 工具链状态。
@@ -89,7 +99,7 @@ MoonGlass 的验证重点不是只运行几个测试，而是建立“规格语�
 
 本仓库用于阅读、讨论和展示公开 UI、流程框架、共享接口及文档，不是完整应用的构建仓库。仓库没有 `package.json`，不能在这里执行 `pnpm install` 或启动完整应用。
 
-请通过 [Release](https://github.com/MoonGlassAgent/MoonGlass/releases/tag/v1.3.5) 下载 Windows x64 ZIP 绿色版。完整 Agent、EDA、解析与验证执行实现不在公开范围内，详见 [公开源码范围说明](./PUBLIC-SOURCE-SCOPE.md)。公开源码与 Release 二进制并非一一对应的可复现构建关系。
+请通过 [Release](https://github.com/MoonGlassAgent/MoonGlass/releases/tag/v1.5.0) 下载 Windows x64 安装包与 ZIP 绿色版。完整 Agent、EDA、解析与验证执行实现不在公开范围内，详见 [公开源码范围说明](./PUBLIC-SOURCE-SCOPE.md)。公开源码与 Release 二进制并非一一对应的可复现构建关系。
 
 ## 工程思想
 

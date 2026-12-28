@@ -1,4 +1,4 @@
-import type { VerificationMessages } from '../zh-CN/verification'
+import type { VerificationMessages } from '../../../../shared/verification-guidance-zh.ts'
 
 export const verification: VerificationMessages = {
   title: 'Verification Posture',
@@ -429,10 +429,14 @@ export const verification: VerificationMessages = {
   },
   coverageDetail: {
     title: 'Coverage Detail',
-    subtitle: 'Per-point detail from Verilator coverage.dat: locate uncovered points by type and file, and inspect per-line hits against source code',
+    subtitle: 'Locate uncovered points in Verilator or VCS/URG reports by type and file, with source-line hit details',
     scenario: 'Scenario',
     noScenario: 'No coverage scenarios available yet. Run a regression with RTL coverage collection first.',
-    noRtlCoverage: 'This scenario has no RTL coverage data (coverage.dat missing).',
+    noRtlCoverage: 'This regression has no readable coverage report (coverage.dat or URG text report).',
+    openReport: 'Open original report',
+    openReportFailed: 'Could not open the original coverage report. Check that the file still exists.',
+    allCovered: 'All points of this type are covered.',
+    missingCount: '{count} uncovered',
     loading: 'Loading coverage detail…',
     loadFailed: 'Failed to load coverage detail: {message}',
     kindNames: {
@@ -511,6 +515,8 @@ export const verification: VerificationMessages = {
     continueW2Default: 'Continue W2 supplemental verification',
     w3Title: 'Advance Sign-off Gates',
     w3Detail: 'W2 supplemental done; handle coverage/Formal/Mutation/residual-risk sign-off gates',
+    runFormalSupplementTitle: 'Run Formal Supplements for Critical Properties',
+    runFormalSupplementDetail: '{count} formal-candidate scenarios have no decisive Formal proof for the current RTL',
     clarifySpecTitle: 'Clarify Spec Gaps First',
     clarifySpecDetail: '{count} scenarios blocked by "spec undefined" and cannot be judged{moduleHint}',
     clarifySpecDocsTitle: 'Clarify Remaining Spec Gaps (doc-level TBD)',
@@ -618,93 +624,240 @@ export const verification: VerificationMessages = {
     waves: '{count} waves: {topics}',
     passed: '{passed}/{total} passed'
   },
-  /** Verification Posture 2.0 reform: 1 top bar + 3 main views (Plan & Progress / Issues / Blind Spots) + 1 audit drawer */
+  /** Verification Posture 2.0 (1 TopBar + 3 Main Views + 1 Audit Drawer) */
   posture: {
-    tabs: {
-      plan: 'Plan & Progress',
-      issues: 'Issues & Triage',
-      blindSpots: 'Coverage & Blind Spots'
+    levels: {
+      top: 'Top Overview',
+      module: 'Module Strategy',
+      interaction: 'Feature Interaction'
     },
-    cards: {
-      planTitle: 'Plan & Progress',
-      planValue: '{closed}/{total} closed ({percent}%)',
-      planDetail: 'Critical {critical} · Spec clauses {clauses}',
-      issuesTitle: 'Issues & Triage',
-      issuesValue: '{defects} defects · {decisions} pending decisions',
-      issuesClean: 'No open defects right now',
-      issuesDetail: 'Env/TB issues {env} · Pending regression {stale} · Resolved {resolved}',
-      blindSpotsTitle: 'Coverage & Blind Spots',
-      blindSpotsValue: '{blocking} high-risk gaps · Mutation {mutation}',
-      blindSpotsDetail: 'Coverage holes {holes} · Config misses {configUncovered}'
+    empty: {
+      title: 'No verification posture snapshot yet',
+      detail: 'This project does not have a verification posture snapshot yet. Complete planning or run a regression in the workspace, or refresh below to generate one.',
+      refreshAction: 'Generate Posture Now'
+    },
+    status: {
+      ready: 'Ready for Sign-off',
+      conditional: 'Conditionally Ready (Needs Human Approval)',
+      notReady: 'Not Ready for Sign-off',
+      unknown: 'Awaiting Assessment'
+    },
+    headlines: {
+      ready: 'All critical verification targets and sign-off gates are closed and ready for human approval.',
+      conditional: 'Core regressions and closure passed; {count} item(s) await human confirmation or waiver.',
+      withDefects: '{defects} chip defect(s) to fix and {decisions} decision(s) pending; prioritize root-cause fixes and regression.',
+      withDecisions: 'No confirmed chip defects; {decisions} specification or waiver decision(s) await your input.',
+      withBlindSpots: 'No open chip defects; {blindSpots} high-risk coverage blind spot(s) need stimulus or stronger checkers.',
+      inProgress: 'Verification in progress: {closed}/{total} intents closed ({percent}%).'
     },
     freshness: {
-      fresh: 'Fresh evidence · RTL {hash}',
-      stale: 'Stale evidence detected · Re-run recommended',
-      noHash: 'No RTL hash recorded'
+      fresh: 'Evidence Fresh · RTL {hash}',
+      stale: 'Stale evidence detected ({count} to rerun) · Rerun recommended',
+      staleConfig: 'Stale config coverage detected · Rerun recommended',
+      noHash: 'No RTL hash yet'
+    },
+    tabs: {
+      plan: 'Plan & Progress',
+      issues: 'Issues Triage',
+      blindSpots: 'Coverage Blind Spots'
+    },
+    cards: {
+      plan: {
+        title: 'Plan & Progress',
+        main: '{closed}/{total} Closed ({percent}%)',
+        sub: 'Critical {criticalClosed}/{criticalTotal} · Spec Clauses {specCovered}/{specTotal}'
+      },
+      issues: {
+        title: 'Issues Triage',
+        main: '{defects} To Fix · {decisions} Decisions',
+        clean: 'No unresolved defects',
+        sub: 'Env Issues {env} · Awaiting Rerun {stale}'
+      },
+      blindSpots: {
+        title: 'Coverage Blind Spots',
+        main: '{blocking} High-Risk · Mutation {mutation}',
+        sub: 'Holes {holes} · Config Uncovered {configUncovered}'
+      }
+    },
+    actions: {
+      primaryFallback: 'Inspect Priority Blockers',
+      dispatching: 'Dispatching Agent…',
+      dispatched: 'Dispatched to workspace Agent session. Return to workspace to monitor progress.',
+      dispatchFailed: 'Failed to dispatch Agent: {error}',
+      openWorkspace: 'Open Workspace'
+    },
+    plan: {
+      pendingBarTitle: 'Needs Your Attention ({count})',
+      milestonesTitle: 'Stage Milestones',
+      casePanoramaTitle: 'Case Panorama',
+      caseFilters: {
+        all: 'All ({count})',
+        failed: 'Failed ({count})',
+        pending: 'Pending ({count})',
+        unplanned: 'Unplanned ({count})'
+      },
+      caseEmpty: 'No scenarios match the current filter.',
+      runStatusTitle: 'Verification Environment & Execution',
+      envReady: 'Environment Ready',
+      envNotReady: 'Environment Not Ready',
+      runSummary: 'Planned {planned} · Executed {executed} · Passed {passed} · Failed {failed} · Not Run {notRun}',
+      specMappingTitle: 'Specification Clause Mapping',
+      specMappingSub: 'Covered {covered}/{total} (unmapped clauses pinned first)',
+      risksTitle: 'Potential Risk Reference (Not Confirmed Bugs)',
+      risksHint: 'Structural risk markers serve as verification planning references and do not indicate confirmed RTL defects.',
+      risksEmpty: 'No open high-priority structural risks.',
+      nextActionsTitle: 'Recommended Next Actions',
+      nextActionsEmpty: 'No additional recommended actions.',
+      handOff: 'Hand Off to Agent',
+      showBatchDetails: 'Expand Batch & Fix Execution Details',
+      hideBatchDetails: 'Collapse Batch & Fix Execution Details'
+    },
+    issues: {
+      summaryClean: 'All four triage buckets are clear. Verification health looks good.',
+      buckets: {
+        defect: {
+          title: 'Chip Defects (RTL Bugs)',
+          desc: 'Confirmed failures, counterexamples, or root causes requiring RTL or testbench fixes.',
+          empty: 'No confirmed or failing chip defects.',
+          action: 'Investigate & Fix'
+        },
+        decision: {
+          title: 'Human Decisions (Spec Conflicts / Waivers)',
+          desc: 'High-confidence spec ambiguities, multi-oracle conflicts, or residual risks awaiting approval.',
+          empty: 'No items awaiting human decision.',
+          action: 'Decide Now'
+        },
+        env: {
+          title: 'Test / Environment Faults (Non-RTL)',
+          desc: 'Tool errors, instrumentation limits, or over-constraints — not RTL defects.',
+          empty: 'No test or tool environment faults.',
+          action: 'Troubleshoot Env'
+        },
+        stale: {
+          title: 'Fixed, Awaiting Regression',
+          desc: 'Fixes not yet converged or passed evidence invalidated by RTL changes.',
+          empty: 'No stale or unconverged fixes awaiting rerun.',
+          action: 'Rerun Regression'
+        }
+      },
+      sources: {
+        scenario: 'Scenario Failed',
+        regression: 'Regression Failed',
+        formalFail: 'Formal Counterexample',
+        formalError: 'Formal Tool Error',
+        rootCause: 'Confirmed Root Cause',
+        specGap: 'Spec Gap',
+        residualRisk: 'Pending Waiver',
+        oracleConflict: 'Oracle Conflict',
+        envHole: 'Env / Constraint Blocked',
+        fixOutcome: 'Unconverged Fix',
+        staleEvidence: 'Stale Evidence'
+      },
+      approveAction: 'Approve Waiver',
+      openSpecGaps: 'Inspect Spec Gaps',
+      viewEvidence: 'Evidence'
+    },
+    blindSpots: {
+      radar: {
+        codeCoverage: 'Code Coverage',
+        codeCoverageEmpty: 'No code coverage collected yet',
+        codeCoverageSub: '{count} regression(s) · click metrics below for line-level drill-down',
+        configCoverage: 'Config Space Coverage',
+        configCoverageEmpty: 'No config coverage collected',
+        configCoverageSub: 'Coverpoints {cpHit}/{cpTotal} · Crosses {crossHit}/{crossTotal}',
+        configStale: ' (Stale)',
+        spaceAndNegative: 'Spec & Negative Space',
+        spaceSub: 'Positive {positive}/{candidate} · Negative {negative} · Exploration: {saturation}',
+        antiFake: 'Anti-Fake Checks (Mutation + Oracle)',
+        antiFakeSub: 'Mutation {status} · Weak Oracles {insufficient} · Conflicts {conflicts}',
+        antiFakeMissing: 'Mutation analysis not run yet'
+      },
+      blockingBadge: 'Blocking',
+      groups: {
+        stimulus: {
+          title: 'Missing Stimulus (Not Reached)',
+          desc: 'Target scenarios or states have not been exercised by current testcases yet.',
+          empty: 'No missing-stimulus blind spots.',
+          action: 'Generate Scenarios'
+        },
+        observation: {
+          title: 'Missing Observation / Weak Checker',
+          desc: 'Targets were reached, but independent assertions, scoreboards, or protocol checkers are missing.',
+          empty: 'No missing-observation blind spots.',
+          action: 'Strengthen Checkers'
+        },
+        blocked: {
+          title: 'Blocked by Constraints, Spec, or Tools',
+          desc: 'Environment constraints, undefined specs, or tool limitations prevent valid evidence collection.',
+          empty: 'No constraint- or tool-blocked blind spots.',
+          action: 'Resolve Blockers'
+        },
+        unreachable: {
+          title: 'Unreachable / Needs Risk Waiver',
+          desc: 'Structurally unreachable logic or residual risks requiring human confirmation or waiver.',
+          empty: 'No unreachable or waiver items.',
+          action: 'Review / Waive'
+        }
+      },
+      configSectionTitle: 'Config Space Coverage Details',
+      configCoverpoints: 'Field Coverpoints ({count})',
+      configCrosses: 'Cross Bins ({count})',
+      coverageDrillTitle: 'Code & Functional Coverage Details (Click a metric to inspect uncovered points)'
     },
     audit: {
       openButton: 'Audit & Raw Evidence',
-      title: 'Audit & Raw Evidence Drawer',
-      subtitle: 'Verification Space snapshot, module strategy, raw sign-off blockers, and 9 legacy metrics — tucked away from the primary decision flow',
-      close: 'Close'
+      title: 'Audit & Raw Evidence',
+      subtitle: 'Raw machine sign-off blockers, fingerprints, historical metrics, module strategy, and risk distribution',
+      close: 'Close Drawer',
+      rawBlockersTitle: 'Raw Machine Sign-off Blockers ({count})',
+      rawBlockersEmpty: 'No raw machine sign-off blockers.',
+      spaceTitle: 'Verification Space Raw 6D Snapshot',
+      spaceDims: {
+        candidate: 'Candidate',
+        positive: 'Positive',
+        negative: 'Negative',
+        covered: 'Covered',
+        uncovered: 'Uncovered',
+        unobserved: 'Unobserved'
+      },
+      legacyMetricsTitle: 'Historical 9-Metric Overview',
+      metrics: {
+        scenarios: 'Scenarios',
+        intents: 'Intents',
+        closedIntents: 'Closed Intents',
+        criticalOpen: 'Critical Open',
+        regressions: 'Regressions',
+        formal: 'Formal Items',
+        specGaps: 'Spec Gaps',
+        holes: 'Coverage Holes',
+        residualRisks: 'Residual Risks'
+      },
+      moduleStrategyTitle: 'Module Verification Strategy ({count})',
+      moduleCol: 'Module',
+      tierCol: 'Tier',
+      standaloneCol: 'Standalone TB',
+      checksCol: 'Required Checks',
+      riskDistributionTitle: 'Module Risk Distribution & 5×5 Heatmap',
+      riskHeatmapTitle: 'Risk Heatmap (Complexity × Interaction)',
+      intentsTitle: 'Verification Intents (Top 15 / {total})',
+      rawGapsHolesTitle: 'Raw Spec Gaps & Coverage Holes',
+      rawGapsCol: 'Raw Spec Gaps ({count})',
+      rawHolesCol: 'Raw Coverage Holes ({count})'
     },
-    issues: {
-      subtitle: 'Strictly triaged into 4 buckets by root nature: RTL defects, human decisions, TB/tool issues, and fixed-awaiting-regression — never mixing potential risks with actual bugs',
-      bucketDefects: 'Confirmed / Suspected RTL Defects',
-      bucketDefectsDesc: 'Spec violations or failing regressions/formal proofs requiring root-cause fix in RTL',
-      bucketDecisions: 'Needs Human Decision (Spec Conflict / Waiver)',
-      bucketDecisionsDesc: 'Requires engineer judgment in IP behavior terms: fix RTL, clarify spec, or approve waiver',
-      bucketEnv: 'TB / Environment / Tool Issues (Non-RTL)',
-      bucketEnvDesc: 'Tool syntax limits, vacuous assertions, overconstraints, or testbench setup issues',
-      bucketStale: 'Fixed, Awaiting Regression',
-      bucketStaleDesc: 'Recorded RTL fixes not yet re-verified to closure on TOP regression',
-      emptyBucket: 'No items in this bucket',
-      actionInvestigate: 'Investigate',
-      actionDecide: 'Decide',
-      actionRegress: 'Re-run TOP',
-      sourceRegression: 'Regression Fail',
-      sourceFormal: 'Formal Fail',
-      sourceRootCause: 'Confirmed Root Cause',
-      sourceSpecGap: 'Spec Gap',
-      sourceResidual: 'Waiver Pending',
-      sourceOracleConflict: 'Oracle Conflict',
-      sourceToolHole: 'Tool / Constraint Blocked',
-      sourceTbRootCause: 'TB / Env Root Cause',
-      resolvedTitle: 'Resolved Defect History',
-      resolvedDesc: 'Defects found and closed during verification (excluded from open defect count)',
-      resolvedEmpty: 'No resolved defect records yet',
-      resolvedCategoryRtl: 'RTL Bug',
-      resolvedCategoryTb: 'TB / Env',
-      resolvedByFix: 'Fixed & Verified',
-      resolvedByScenario: 'Scenario Closed',
-      resolvedFixPrefix: 'Fix: '
-    },
-    blindSpots: {
-      subtitle: '4-dimension anti-false-green radar plus actionable blind-spot clusters wired directly to next steps',
-      radarCode: 'Code Coverage',
-      radarCodeEmpty: 'No regression code coverage collected yet',
-      radarConfig: 'Config Space Coverage',
-      radarConfigEmpty: 'Config space not registered or not collected',
-      radarConfigDetail: 'Coverpoints {cpHit}/{cpTotal} · Crosses {crossHit}/{crossTotal}',
-      radarSpace: 'Spec & Negative Space',
-      radarSpaceEmpty: 'No Verification Space snapshot yet',
-      radarSpaceDetail: 'Candidates {candidates} · Negative {negative} · Exploration {status}',
-      radarAntiCheat: 'Anti-False-Green (Mutation + Oracle)',
-      radarAntiCheatDetail: 'Mutation {mutation} · Weak Oracle {insufficient} · Conflicts {conflicts}',
-      groupStimulus: 'Missing Stimulus (Not Reached)',
-      groupStimulusDesc: 'Target states or boundaries have not been exercised yet; add TOP scenarios',
-      groupStimulusBtn: 'Add Scenarios',
-      groupObservation: 'Missing Check / Weak Oracle',
-      groupObservationDesc: 'Code executed without effective checker/assertion or independent oracle; false-green risk',
-      groupObservationBtn: 'Strengthen Checker',
-      groupBlocked: 'Blocked by Constraint or Tool',
-      groupBlockedDesc: 'Overconstraint, undefined spec, or open-source formal frontend syntax limitation',
-      groupBlockedBtn: 'Fix Constraint / Tool',
-      groupUnreachable: 'Unreachable / Waiver Needed',
-      groupUnreachableDesc: 'Architecturally unreachable or deferred residual risk requiring human sign-off',
-      groupUnreachableBtn: 'Review / Waive',
-      emptyGroup: 'No blind spots in this cluster',
-      blockingBadge: 'Sign-off Blocker'
+    subViews: {
+      moduleTitle: 'Module Strategy & UT Escalations',
+      moduleDesc: 'Top-level sign-off targets, TOP-covered modules, and diagnostic-driven UT escalations.',
+      interactionTitle: 'Feature Interaction Graph',
+      interactionDesc: 'Cross-feature interaction nodes and edges for prioritizing concurrent verification.',
+      interactionLoading: 'Loading feature interaction graph...',
+      interactionEmpty: 'No feature interaction graph data available yet.',
+      nodesTitle: 'Feature Nodes ({count})',
+      edgesTitle: 'Interaction Edges ({count})',
+      searchPlaceholder: 'Filter by node, signal, module, or edge...',
+      filterAll: 'All',
+      showingSummary: 'Showing {shown} / {total}',
+      showMore: 'Show more ({remaining} remaining)',
+      noFilterMatch: 'No matching items for the current filter.'
     }
   }
 }

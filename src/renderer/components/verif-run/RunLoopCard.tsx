@@ -60,32 +60,32 @@ export interface RunLoopCardProps {
 
 /** 11 态徽标配色（蓝=执行、紫=审查、琥珀=等待/修复、红=熔断、绿=闭环、灰=空闲/停止） */
 const STATE_META: Record<VerifRunLoopState, { labelKey: MessageKey; cls: string }> = {
-  idle: { labelKey: 'verifRun.loop.state.idle', cls: 'bg-zinc-100 text-zinc-600' },
-  planning: { labelKey: 'verifRun.loop.state.planning', cls: 'bg-sky-100 text-sky-700' },
-  running: { labelKey: 'verifRun.loop.state.running', cls: 'bg-sky-100 text-sky-700' },
-  judging: { labelKey: 'verifRun.loop.state.judging', cls: 'bg-sky-100 text-sky-700' },
-  repairing: { labelKey: 'verifRun.loop.state.repairing', cls: 'bg-amber-100 text-amber-700' },
-  'paused-human': { labelKey: 'verifRun.loop.state.paused-human', cls: 'bg-amber-100 text-amber-700' },
-  'paused-breaker': { labelKey: 'verifRun.loop.state.paused-breaker', cls: 'bg-red-100 text-red-700' },
-  'signoff-review': { labelKey: 'verifRun.loop.state.signoff-review', cls: 'bg-violet-100 text-violet-700' },
-  'gate-check': { labelKey: 'verifRun.loop.state.gate-check', cls: 'bg-violet-100 text-violet-700' },
-  completed: { labelKey: 'verifRun.loop.state.completed', cls: 'bg-emerald-100 text-emerald-700' },
-  stopped: { labelKey: 'verifRun.loop.state.stopped', cls: 'bg-zinc-100 text-zinc-600' }
+  idle: { labelKey: 'verifRun.loop.state.idle', cls: 'bg-subtle text-muted' },
+  planning: { labelKey: 'verifRun.loop.state.planning', cls: 'bg-info-soft text-info' },
+  running: { labelKey: 'verifRun.loop.state.running', cls: 'bg-info-soft text-info' },
+  judging: { labelKey: 'verifRun.loop.state.judging', cls: 'bg-info-soft text-info' },
+  repairing: { labelKey: 'verifRun.loop.state.repairing', cls: 'bg-warning-soft text-warning' },
+  'paused-human': { labelKey: 'verifRun.loop.state.paused-human', cls: 'bg-warning-soft text-warning' },
+  'paused-breaker': { labelKey: 'verifRun.loop.state.paused-breaker', cls: 'bg-danger-soft text-danger' },
+  'signoff-review': { labelKey: 'verifRun.loop.state.signoff-review', cls: 'bg-violet-soft text-violet' },
+  'gate-check': { labelKey: 'verifRun.loop.state.gate-check', cls: 'bg-violet-soft text-violet' },
+  completed: { labelKey: 'verifRun.loop.state.completed', cls: 'bg-success-soft text-success' },
+  stopped: { labelKey: 'verifRun.loop.state.stopped', cls: 'bg-subtle text-muted' }
 }
 
 /** outcome 徽标（advanced 绿 / no-progress 灰 / failed 红；未回填用状态徽标灰） */
 const OUTCOME_META: Record<VerifRunDecisionOutcome, { labelKey: MessageKey; cls: string }> = {
-  advanced: { labelKey: 'verifRun.loop.outcome.advanced', cls: 'bg-emerald-100 text-emerald-700' },
-  'no-progress': { labelKey: 'verifRun.loop.outcome.no-progress', cls: 'bg-zinc-100 text-zinc-600' },
-  failed: { labelKey: 'verifRun.loop.outcome.failed', cls: 'bg-red-100 text-red-700' }
+  advanced: { labelKey: 'verifRun.loop.outcome.advanced', cls: 'bg-success-soft text-success' },
+  'no-progress': { labelKey: 'verifRun.loop.outcome.no-progress', cls: 'bg-subtle text-muted' },
+  failed: { labelKey: 'verifRun.loop.outcome.failed', cls: 'bg-danger-soft text-danger' }
 }
 
 /** 摘要语气着色（normal 灰 / strategy 蓝 / warning 琥珀 / blocked 红） */
 const SUMMARY_TONE_CLS: Record<RunSummaryTone, string> = {
-  normal: 'text-zinc-600',
-  strategy: 'text-sky-700',
-  warning: 'text-amber-700',
-  blocked: 'text-red-700'
+  normal: 'text-fg-secondary',
+  strategy: 'text-info',
+  warning: 'text-warning',
+  blocked: 'text-danger'
 }
 
 /** 预算琥珀警示的维度名 key */
@@ -98,14 +98,14 @@ const BUDGET_DIM_LABEL_KEYS: Record<RunBudgetDimension, MessageKey> = {
 /** 单条预算水位条：≥100% 红、≥85% 琥珀、其余 emerald；max<=0 时按 0% 渲染 */
 function BudgetBar({ label, used, max, suffix }: { label: string; used: number; max: number; suffix?: string }): React.JSX.Element {
   const pct = max > 0 ? Math.min(100, (used / max) * 100) : 0
-  const cls = pct >= 100 ? 'bg-red-500' : pct >= 85 ? 'bg-amber-500' : 'bg-emerald-500'
+  const cls = pct >= 100 ? 'bg-danger-indicator' : pct >= 85 ? 'bg-warning-indicator' : 'bg-success-indicator'
   return <div>
     <div className="flex items-baseline justify-between text-[11px]">
-      <span className="font-medium text-zinc-600">{label}</span>
-      <span className="font-mono text-[10px] text-zinc-500">{used.toLocaleString()} / {max.toLocaleString()}{suffix ?? ''}</span>
+      <span className="font-medium text-fg-secondary">{label}</span>
+      <span className="font-mono text-[10px] text-muted">{used.toLocaleString()} / {max.toLocaleString()}{suffix ?? ''}</span>
     </div>
-    <div className="mt-0.5 h-1.5 overflow-hidden rounded bg-zinc-100">
-      <div className={`h-full rounded ${cls}`} style={{ width: `${pct}%` }} />
+    <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-subtle">
+      <div className={`h-full rounded-full ${cls}`} style={{ width: `${pct}%` }} />
     </div>
   </div>
 }
@@ -189,17 +189,17 @@ function BudgetDialog({ mode, initial, consumption, onSubmit, onStop, onClose }:
   const titleKey: MessageKey = resume ? 'verifRun.loop.resumeDialog.title' : 'verifRun.loop.startDialog.title'
   const descKey: MessageKey = resume ? 'verifRun.loop.resumeDialog.description' : 'verifRun.loop.startDialog.description'
   const confirmKey: MessageKey = resume ? 'verifRun.loop.resumeDialog.confirm' : 'verifRun.loop.startDialog.confirm'
-  return <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/45 p-6">
-    <section className="w-full max-w-lg rounded-md border border-zinc-300 bg-white shadow-2xl">
-      <header className="border-b border-zinc-200 px-5 py-4">
-        <h2 className="text-base font-semibold text-zinc-900">{t(titleKey)}</h2>
-        <p className="mt-1 text-xs leading-5 text-zinc-500">{t(descKey)}</p>
+  return <div className="fixed inset-0 z-[120] flex items-center justify-center bg-overlay p-6">
+    <section role="dialog" aria-modal="true" className="w-full max-w-lg rounded-2xl border border-line bg-surface shadow-2xl">
+      <header className="border-b border-line px-5 py-4">
+        <h2 className="text-base font-semibold text-fg">{t(titleKey)}</h2>
+        <p className="mt-1 text-xs leading-5 text-muted">{t(descKey)}</p>
       </header>
-      {resume && consumption && <div className="mx-5 mt-4 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700">
+      {resume && consumption && <div className="mx-5 mt-4 rounded-xl border border-warning-border bg-warning-soft px-3 py-2 text-xs text-warning">
         {t('verifRun.loop.consumption', { beats: consumption.beats, tokens: consumption.tokensUsed, minutes: consumption.elapsedMinutes })}
       </div>}
       <div className="grid grid-cols-2 gap-4 p-5">
-        {fields.map((field) => <label key={field.key} className="block text-xs font-medium text-zinc-700">
+        {fields.map((field) => <label key={field.key} className="block text-xs font-medium text-fg-secondary">
           {t(field.key)}
           <input
             type="number"
@@ -207,30 +207,30 @@ function BudgetDialog({ mode, initial, consumption, onSubmit, onStop, onClose }:
             inputMode="numeric"
             value={field.value}
             onChange={(event) => field.set(event.target.value)}
-            className="mt-1 w-full rounded border border-zinc-300 bg-white px-3 py-2 font-mono text-sm"
+            className="mt-1 w-full rounded-lg border border-line-strong bg-canvas px-3 py-2 font-mono text-sm text-fg outline-none focus:border-accent"
           />
-          <span className="mt-1 flex flex-wrap gap-1">
+          <span className="mt-1.5 flex flex-wrap gap-1">
             {field.presets.map((preset) => <button
               key={`${field.key}-${preset.value}`}
               type="button"
               onClick={() => field.set(String(preset.value))}
-              className="rounded border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 text-[10px] font-mono text-zinc-600 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700"
+              className="rounded-md border border-line bg-subtle px-1.5 py-0.5 text-[10px] font-mono text-muted hover:border-success-border hover:bg-success-soft hover:text-success"
             >
               {preset.label}
             </button>)}
           </span>
-          <span className="mt-1 block text-[10px] font-normal leading-4 text-zinc-400">{t(field.hintKey)}</span>
+          <span className="mt-1 block text-[10px] font-normal leading-4 text-faint">{t(field.hintKey)}</span>
         </label>)}
       </div>
-      {error && <div className="mx-5 mb-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+      {error && <div className="mx-5 mb-3 rounded-xl border border-danger-border bg-danger-soft px-3 py-2 text-xs text-danger">
         <p>{error}</p>
-        {!resume && error.includes('已在运行') && <button type="button" onClick={() => void forceRestart()} disabled={busy} className="mt-2 inline-flex items-center gap-1.5 rounded border border-red-300 bg-white px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-100 disabled:opacity-50">
+        {!resume && (error.includes('已在运行') || /already running/i.test(error)) && <button type="button" onClick={() => void forceRestart()} disabled={busy} className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-danger-border bg-surface px-3 py-1.5 text-xs font-medium text-danger hover:bg-danger-soft disabled:opacity-50">
           {t('verifRun.loop.forceRestart')}
         </button>}
       </div>}
-      <footer className="flex justify-end gap-2 border-t border-zinc-200 px-5 py-3">
-        <button type="button" onClick={onClose} disabled={busy} className="rounded border border-zinc-300 px-3 py-1.5 text-xs text-zinc-600 disabled:opacity-50">{t('common.cancel')}</button>
-        <button type="button" onClick={() => void submit()} disabled={busy} className="inline-flex items-center gap-1.5 rounded bg-emerald-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-emerald-500 disabled:opacity-50">
+      <footer className="flex justify-end gap-2 border-t border-line px-5 py-3">
+        <button type="button" onClick={onClose} disabled={busy} className="rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-xs text-muted hover:bg-hover hover:text-fg disabled:opacity-50">{t('common.cancel')}</button>
+        <button type="button" onClick={() => void submit()} disabled={busy} className="inline-flex items-center gap-1.5 rounded-lg bg-success-solid px-4 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50">
           <Play size={12} />{busy ? t('verifRun.loop.deciding') : t(confirmKey)}
         </button>
       </footer>
@@ -253,14 +253,20 @@ export function RunLoopCard({ runLoop, decisions, forecast = null, onStart, onPa
 
   const state = runLoop?.state ?? 'idle'
   const stateMeta = STATE_META[state]
-  const startedAtMs = runLoop ? Date.parse(runLoop.budget.startedAt) : NaN
-  const wallUsed = Number.isFinite(startedAtMs) ? Math.max(0, Math.floor((now - startedAtMs) / 60_000)) : 0
   // 未运行（无账本或 idle 初态）→ 启动入口；终态（已停止/已完成）→ 重新启动入口（预填上轮预算）；
   // 执行中各态 → 暂停/停止；暂停态 → 继续/停止（§7.2 方向盘唯一）
   const startable = !runLoop || state === 'idle'
   const restartable = state === 'stopped' || state === 'completed'
   const pausable = state === 'planning' || state === 'running' || state === 'judging' || state === 'repairing' || state === 'signoff-review' || state === 'gate-check'
+  const pausePending = pausable && runLoop?.pause?.reason === 'user-pause'
   const resumable = state === 'paused-human' || state === 'paused-breaker'
+  // 暂停/熔断/停止后按暂停或最后更新时间冻结墙钟，避免停机后墙钟继续无限增长
+  const frozenAtMs = !pausable && runLoop ? Date.parse(runLoop.pause?.since || runLoop.updatedAt || '') : NaN
+  const effectiveNow = Number.isFinite(frozenAtMs) ? frozenAtMs : now
+  const startedAtMs = runLoop ? Date.parse(runLoop.budget.startedAt) : NaN
+  const wallUsed = Number.isFinite(startedAtMs)
+    ? Math.max(0, Math.floor((effectiveNow - startedAtMs) / 60_000)) + (runLoop?.budget.wallResetBase ?? 0)
+    : 0
   const proposed = decisions.filter((decision) => decision.status === 'proposed')
   const history = decisions.filter((decision) => decision.status !== 'proposed')
 
@@ -278,9 +284,27 @@ export function RunLoopCard({ runLoop, decisions, forecast = null, onStart, onPa
     pendingHumanSummary: runLoop.pause?.kind === 'human' ? runLoop.pause.detail.trim() || null : null,
     budgetWarning: null
   }, summaryTr) : null
-  // 预算琥珀警示：平时隐藏，任一维度 used/max > 80% 才浮现（computeBudgetWarning 取最严重维度）；
-  // 与预算三水位条并存（产品暂不要求隐藏水位条），"预计够/不够"由 forecast.binding 裁决。
-  const budgetWarning = runLoop ? computeBudgetWarning(runLoop.budget, forecast ?? null, now) : null
+  // 预算警示：平时隐藏，任一维度 used/max > 80% 才浮现；超限 (>=100%) 明确报已超限，无预测时不误报"预计够"。
+  const budgetWarning = runLoop ? computeBudgetWarning(runLoop.budget, forecast ?? null, effectiveNow) : null
+  const budgetWarningExceeded = Boolean(budgetWarning && budgetWarning.max > 0 && budgetWarning.used >= budgetWarning.max)
+  const budgetWarningText = (() => {
+    if (!budgetWarning) return null
+    const dimension = t(BUDGET_DIM_LABEL_KEYS[budgetWarning.dimension])
+    const percent = budgetWarning.max > 0 ? Math.round((budgetWarning.used / budgetWarning.max) * 100) : 0
+    const used = Math.round(budgetWarning.used).toLocaleString()
+    const max = Math.round(budgetWarning.max).toLocaleString()
+    if (budgetWarningExceeded) {
+      return t('verifRun.loop.summary.budgetExceeded', { dimension, percent, used, max })
+    }
+    const binding = forecast?.binding ?? 'unknown'
+    if (binding === 'insufficient') {
+      return t('verifRun.loop.summary.budgetWarning', { dimension, percent, used, max, verdict: t('verifRun.loop.summary.budgetShort') })
+    }
+    if (binding === 'sufficient' || binding === 'tight') {
+      return t('verifRun.loop.summary.budgetWarning', { dimension, percent, used, max, verdict: t('verifRun.loop.summary.budgetEnough') })
+    }
+    return t('verifRun.loop.summary.budgetWarningNoForecast', { dimension, percent, used, max })
+  })()
 
   const run = async (key: 'pause' | 'stop', action: () => Promise<void>): Promise<void> => {
     setBusy(key)
@@ -294,124 +318,118 @@ export function RunLoopCard({ runLoop, decisions, forecast = null, onStart, onPa
     }
   }
 
-  return <section className="rounded border border-zinc-200 bg-white p-4">
+  return <section className="rounded-card border border-line bg-surface p-4 shadow-card">
     <div className="flex items-center gap-2">
-      <Repeat size={15} className="text-zinc-400" />
-      <h3 className="text-sm font-semibold">{t('verifRun.loop.title')}</h3>
-      <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${stateMeta.cls}`}>{t(stateMeta.labelKey)}</span>
-      {runLoop?.updatedAt && <span className="ml-auto text-[10px] text-zinc-400">{t('verifRun.batch.updatedAt', { time: formatVerifTimestamp(runLoop.updatedAt) })}</span>}
+      <Repeat size={15} className="text-muted" />
+      <h3 className="text-sm font-semibold text-fg">{t('verifRun.loop.title')}</h3>
+      <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${stateMeta.cls}`}>{t(stateMeta.labelKey)}</span>
+      {runLoop?.updatedAt && <span className="ml-auto text-[10px] text-faint">{t('verifRun.batch.updatedAt', { time: formatVerifTimestamp(runLoop.updatedAt) })}</span>}
     </div>
 
-    {!runLoop ? <p className="mt-3 rounded border border-dashed border-zinc-300 p-4 text-center text-xs text-zinc-400">{t('verifRun.loop.empty')}</p> : <>
-      {summary && <div className="mt-3 rounded border border-zinc-100 bg-zinc-50/60 px-3 py-2">
-        <div className="text-sm font-semibold text-zinc-800">{summary.coverageText}</div>
+    {!runLoop ? <p className="mt-3 rounded-xl border border-dashed border-line-strong p-4 text-center text-xs text-muted">{t('verifRun.loop.empty')}</p> : <>
+      {summary && <div className="mt-3 rounded-xl border border-line bg-subtle px-3 py-2.5">
+        <div className="text-sm font-semibold text-fg">{summary.coverageText}</div>
         <p className={`mt-0.5 text-xs leading-5 ${SUMMARY_TONE_CLS[summary.tone]}`}>{summary.headline}</p>
-        {summary.forecastNote && <p className="mt-0.5 text-[10px] text-zinc-400">{summary.forecastNote}</p>}
+        {summary.forecastNote && <p className="mt-0.5 text-[10px] text-faint">{summary.forecastNote}</p>}
       </div>}
 
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-        <span className="font-medium text-zinc-700">
+        <span className="font-medium text-fg">
           {runLoop.wave ? t('verifRun.loop.wave', { wave: runLoop.wave }) : t('verifRun.loop.waveNone')}
         </span>
-        <span className="text-zinc-600">{t('verifRun.loop.beat', { n: runLoop.beat })}</span>
+        <span className="text-muted">{t('verifRun.loop.beat', { n: runLoop.beat })}</span>
       </div>
 
       <div className="mt-2">
-        <div className="text-[11px] font-medium text-zinc-500">{t('verifRun.loop.currentTitle')}</div>
+        <div className="text-[11px] font-medium text-muted">{t('verifRun.loop.currentTitle')}</div>
         {runLoop.current ? <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-          <span className="font-mono text-zinc-800">{runLoop.current.kind || '—'}</span>
-          {runLoop.current.actionId && <span className="font-mono text-[11px] text-zinc-500">{runLoop.current.actionId}</span>}
-          <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${DECISION_SOURCE_META[runLoop.current.source].cls}`}>{t(DECISION_SOURCE_META[runLoop.current.source].labelKey)}</span>
-          {runLoop.current.sessionName && <span className="font-mono text-[10px] text-zinc-400">{t('verifRun.loop.sessionLabel', { name: runLoop.current.sessionName })}</span>}
-          {runLoop.current.dispatchedAt && <span className="text-[10px] text-zinc-400">{t('verifRun.batch.dispatchedAt', { time: formatVerifTimestamp(runLoop.current.dispatchedAt) })}</span>}
-        </div> : <p className="mt-1 text-[11px] text-zinc-400">{t('verifRun.loop.noCurrent')}</p>}
+          <span className="font-mono text-fg">{runLoop.current.kind || '—'}</span>
+          {runLoop.current.actionId && <span className="font-mono text-[11px] text-muted">{runLoop.current.actionId}</span>}
+          <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${DECISION_SOURCE_META[runLoop.current.source].cls}`}>{t(DECISION_SOURCE_META[runLoop.current.source].labelKey)}</span>
+          {runLoop.current.sessionName && <span className="font-mono text-[10px] text-faint">{t('verifRun.loop.sessionLabel', { name: runLoop.current.sessionName })}</span>}
+          {runLoop.current.dispatchedAt && <span className="text-[10px] text-faint">{t('verifRun.batch.dispatchedAt', { time: formatVerifTimestamp(runLoop.current.dispatchedAt) })}</span>}
+        </div> : <p className="mt-1 text-[11px] text-faint">{t('verifRun.loop.noCurrent')}</p>}
       </div>
 
-      <div className="mt-3 grid gap-2 sm:grid-cols-3">
+      <div className="mt-3 grid gap-3 sm:grid-cols-3">
         <BudgetBar label={t('verifRun.loop.beatsBudget')} used={runLoop.budget.beats} max={runLoop.budget.maxBeats} />
         <BudgetBar label={t('verifRun.loop.tokensBudget')} used={Math.round(runLoop.budget.tokensUsed)} max={runLoop.budget.maxTokens} />
         <BudgetBar label={t('verifRun.loop.wallBudget')} used={wallUsed} max={runLoop.budget.maxWallMinutes} suffix={t('verifRun.loop.minutesSuffix')} />
       </div>
 
-      {budgetWarning && <div className="mt-2 rounded border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] text-amber-700">
-        {t('verifRun.loop.summary.budgetWarning', {
-          dimension: t(BUDGET_DIM_LABEL_KEYS[budgetWarning.dimension]),
-          percent: budgetWarning.max > 0 ? Math.round((budgetWarning.used / budgetWarning.max) * 100) : 0,
-          used: Math.round(budgetWarning.used).toLocaleString(),
-          max: Math.round(budgetWarning.max).toLocaleString(),
-          verdict: t((forecast?.binding ?? 'unknown') === 'insufficient' ? 'verifRun.loop.summary.budgetShort' : 'verifRun.loop.summary.budgetEnough')
-        })}
+      {budgetWarningText && <div className={`mt-2.5 rounded-xl border px-3 py-1.5 text-[11px] ${budgetWarningExceeded ? 'border-danger-border bg-danger-soft text-danger' : 'border-warning-border bg-warning-soft text-warning'}`}>
+        {budgetWarningText}
       </div>}
 
-      {runLoop.pause && <div className={`mt-3 rounded border p-3 ${runLoop.pause.kind === 'breaker' ? 'border-red-200 bg-red-50' : 'border-amber-200 bg-amber-50'}`}>
-        <div className={`text-[11px] font-semibold ${runLoop.pause.kind === 'breaker' ? 'text-red-700' : 'text-amber-700'}`}>
+      {runLoop.pause && <div className={`mt-3 rounded-xl border p-3 ${runLoop.pause.kind === 'breaker' ? 'border-danger-border bg-danger-soft' : 'border-warning-border bg-warning-soft'}`}>
+        <div className={`text-[11px] font-semibold ${runLoop.pause.kind === 'breaker' ? 'text-danger' : 'text-warning'}`}>
           {runLoop.pause.kind === 'breaker' ? t('verifRun.loop.pauseBreakerTitle') : t('verifRun.loop.pauseHumanTitle')}
           {runLoop.pause.reason && <span className="ml-2 font-mono font-normal">{runLoop.pause.reason}</span>}
         </div>
-        {runLoop.pause.detail && <p className="mt-1 text-xs text-zinc-700">{runLoop.pause.detail}</p>}
+        {runLoop.pause.detail && <p className="mt-1 text-xs text-fg-secondary">{runLoop.pause.detail}</p>}
         {runLoop.pause.pendingItems.length > 0 && <div className="mt-1.5">
-          <div className="text-[10px] font-medium text-zinc-500">{t('verifRun.loop.pendingTitle')}</div>
-          <ul className="mt-0.5 list-disc space-y-0.5 pl-4 text-[11px] text-zinc-600">
+          <div className="text-[10px] font-medium text-muted">{t('verifRun.loop.pendingTitle')}</div>
+          <ul className="mt-0.5 list-disc space-y-0.5 pl-4 text-[11px] text-fg-secondary">
             {runLoop.pause.pendingItems.map((item, index) => <li key={index}>{item}</li>)}
           </ul>
         </div>}
-        {runLoop.pause.since && <p className="mt-1 text-[10px] text-zinc-400">{t('verifRun.loop.pauseSince', { time: formatVerifTimestamp(runLoop.pause.since) })}</p>}
+        {runLoop.pause.since && <p className="mt-1 text-[10px] text-faint">{t('verifRun.loop.pauseSince', { time: formatVerifTimestamp(runLoop.pause.since) })}</p>}
       </div>}
 
       {runLoop.lastBeats.length > 0 && <div className="mt-3">
-        <div className="text-[11px] font-medium text-zinc-500">{t('verifRun.loop.beatsTitle')}</div>
-        <div className="mt-1 flex flex-wrap gap-1.5">
+        <div className="text-[11px] font-medium text-muted">{t('verifRun.loop.beatsTitle')}</div>
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
           {runLoop.lastBeats.map((entry, index) => <span
             key={`${entry.beat}-${index}`}
             title={`#${entry.beat} ${entry.summary}${entry.verdict ? ` · ${entry.verdict}` : ''}`}
-            className="inline-flex items-center gap-1 rounded border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 text-[10px] text-zinc-600"
+            className="inline-flex items-center gap-1 rounded-md border border-line bg-subtle px-1.5 py-0.5 text-[10px] text-fg-secondary"
           >
-            <span className={`h-1.5 w-1.5 rounded-full ${entry.advanced ? 'bg-emerald-500' : 'bg-zinc-300'}`} />
+            <span className={`h-1.5 w-1.5 rounded-full ${entry.advanced ? 'bg-success-indicator' : 'bg-line-strong'}`} />
             #{entry.beat}
           </span>)}
         </div>
       </div>}
     </>}
 
-    <div className="mt-3 flex flex-wrap gap-2 border-t border-zinc-100 pt-3">
-      {startable && <button type="button" onClick={() => setDialogMode('start')} className="inline-flex items-center gap-1.5 rounded bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-500">
+    <div className="mt-3 flex flex-wrap gap-2 border-t border-line pt-3">
+      {startable && <button type="button" onClick={() => setDialogMode('start')} className="inline-flex items-center gap-1.5 rounded-lg bg-success-solid px-3 py-1.5 text-xs font-medium text-white hover:opacity-90">
         <Play size={13} />{t('verifRun.loop.start')}
       </button>}
-      {restartable && <button type="button" onClick={() => setDialogMode('start')} className="inline-flex items-center gap-1.5 rounded bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-500">
+      {restartable && <button type="button" onClick={() => setDialogMode('start')} className="inline-flex items-center gap-1.5 rounded-lg bg-success-solid px-3 py-1.5 text-xs font-medium text-white hover:opacity-90">
         <Play size={13} />{t('verifRun.loop.restart')}
       </button>}
-      {pausable && <button type="button" onClick={() => void run('pause', onPause)} disabled={busy !== null} className="inline-flex items-center gap-1.5 rounded border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium text-amber-700 hover:bg-amber-50 disabled:opacity-50">
-        <OctagonPause size={13} />{t('verifRun.loop.pause')}
+      {pausable && <button type="button" onClick={() => void run('pause', onPause)} disabled={busy !== null || pausePending} className="inline-flex items-center gap-1.5 rounded-lg border border-warning-border bg-surface px-3 py-1.5 text-xs font-medium text-warning hover:bg-warning-soft disabled:opacity-50">
+        <OctagonPause size={13} />{t(pausePending ? 'verifRun.loop.pausePending' : 'verifRun.loop.pause')}
       </button>}
-      {resumable && <button type="button" onClick={() => setDialogMode('resume')} disabled={busy !== null} className="inline-flex items-center gap-1.5 rounded border border-emerald-300 bg-white px-3 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-50 disabled:opacity-50">
+      {resumable && <button type="button" onClick={() => setDialogMode('resume')} disabled={busy !== null} className="inline-flex items-center gap-1.5 rounded-lg border border-success-border bg-surface px-3 py-1.5 text-xs font-medium text-success hover:bg-success-soft disabled:opacity-50">
         <Play size={13} />{t('verifRun.loop.resume')}
       </button>}
-      {(pausable || resumable) && <button type="button" onClick={() => void run('stop', onStop)} disabled={busy !== null} className="inline-flex items-center gap-1.5 rounded border border-red-300 bg-white px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50">
+      {(pausable || resumable) && <button type="button" onClick={() => void run('stop', onStop)} disabled={busy !== null} className="inline-flex items-center gap-1.5 rounded-lg border border-danger-border bg-surface px-3 py-1.5 text-xs font-medium text-danger hover:bg-danger-soft disabled:opacity-50">
         <Square size={13} />{t('verifRun.loop.stop')}
       </button>}
     </div>
-    {error && <p className="mt-2 rounded border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{error}</p>}
+    {error && <p className="mt-2 rounded-xl border border-danger-border bg-danger-soft px-3 py-2 text-xs text-danger">{error}</p>}
 
-    <div className="mt-3 border-t border-zinc-100 pt-3">
-      <div className="text-[11px] font-medium text-zinc-500">{t('verifRun.loop.decisionsTitle')}</div>
+    <div className="mt-3 border-t border-line pt-3">
+      <div className="text-[11px] font-medium text-muted">{t('verifRun.loop.decisionsTitle')}</div>
       <div className="mt-1.5 space-y-2">
         {proposed.map((decision) => <ProposedDecisionCard key={decision.id || `${decision.createdAt}-${decision.action.prompt}`} decision={decision} onDecide={onDecide} />)}
-        {proposed.length === 0 && <p className="rounded border border-dashed border-zinc-300 px-3 py-2 text-center text-[11px] text-zinc-400">{t('verifRun.loop.proposedEmpty')}</p>}
+        {proposed.length === 0 && <p className="rounded-xl border border-dashed border-line-strong px-3 py-2.5 text-center text-[11px] text-faint">{t('verifRun.loop.proposedEmpty')}</p>}
       </div>
-      {history.length > 0 && <details className="mt-2 rounded border border-zinc-200 bg-zinc-50/60">
-        <summary className="cursor-pointer px-2.5 py-1.5 text-[11px] font-medium text-zinc-600 hover:bg-zinc-50">{t('verifRun.loop.historyTitle', { count: history.length })}</summary>
-        <div className="divide-y divide-zinc-100 border-t border-zinc-200">
+      {history.length > 0 && <details className="mt-2 rounded-xl border border-line bg-subtle">
+        <summary className="cursor-pointer px-3 py-1.5 text-[11px] font-medium text-fg-secondary hover:bg-hover">{t('verifRun.loop.historyTitle', { count: history.length })}</summary>
+        <div className="divide-y divide-line border-t border-line">
           {history.map((decision) => {
             const source = DECISION_SOURCE_META[decision.source]
-            return <div key={decision.id || `${decision.createdAt}-${decision.action.prompt}`} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2.5 py-1.5 text-[11px]">
-              <span className="font-mono text-zinc-600">{decision.id || '—'}</span>
-              <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${source.cls}`}>{t(source.labelKey)}</span>
-              {decision.action.actionId && <span className="font-mono text-[10px] text-zinc-500">{decision.action.actionId}</span>}
+            return <div key={decision.id || `${decision.createdAt}-${decision.action.prompt}`} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1.5 text-[11px]">
+              <span className="font-mono text-fg-secondary">{decision.id || '—'}</span>
+              <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${source.cls}`}>{t(source.labelKey)}</span>
+              {decision.action.actionId && <span className="font-mono text-[10px] text-muted">{decision.action.actionId}</span>}
               {decision.outcome
-                ? <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${OUTCOME_META[decision.outcome].cls}`}>{t(OUTCOME_META[decision.outcome].labelKey)}</span>
-                : <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-500">{t('verifRun.loop.outcome.none')}</span>}
-              <span className="min-w-0 flex-1 truncate text-zinc-400" title={decision.rationale || decision.action.prompt}>{decision.rationale || decision.action.prompt}</span>
-              {decision.createdAt && <span className="shrink-0 text-[10px] text-zinc-400">{formatVerifTimestamp(decision.createdAt)}</span>}
+                ? <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${OUTCOME_META[decision.outcome].cls}`}>{t(OUTCOME_META[decision.outcome].labelKey)}</span>
+                : <span className="rounded-md bg-canvas px-1.5 py-0.5 text-[10px] font-semibold text-muted">{t('verifRun.loop.outcome.none')}</span>}
+              <span className="min-w-0 flex-1 truncate text-muted" title={decision.rationale || decision.action.prompt}>{decision.rationale || decision.action.prompt}</span>
+              {decision.createdAt && <span className="shrink-0 text-[10px] text-faint">{formatVerifTimestamp(decision.createdAt)}</span>}
             </div>
           })}
         </div>

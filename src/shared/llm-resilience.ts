@@ -41,6 +41,10 @@ export function humanizeLlmError(raw: string): string {
   return raw
 }
 
+/**
+ * 从 pi 事件中抽取 LLM 错误：message_update 的 error delta，以及
+ * message_end/turn_end 里 assistant stopReason=error 的终局错误。无错误返回 null。
+ */
 export function extractLlmError(event: Record<string, unknown>): string | null {
   if (event.type === 'message_update') {
     const delta = (event.assistantMessageEvent ?? {}) as Record<string, unknown>
@@ -56,6 +60,11 @@ export function extractLlmError(event: Record<string, unknown>): string | null {
   return null
 }
 
+/**
+ * LLM 错误追踪器：跨事件记住最近错误，并在 auto_retry_end(success=false) 时锁定
+ * 最终重试失败原因。isTerminal 判定回合终局（错误 delta / 重试耗尽 / agent_settled），
+ * terminalError 取回最终错误（无则 null）。
+ */
 export function createLlmErrorTracker(): {
   isTerminal: (event: Record<string, unknown>) => boolean
   terminalError: () => string | null
@@ -127,24 +136,15 @@ export async function switchModelWithProbe(input: {
   }
 }
 
-/** 极小探活请求：prompt "ping"，等待 settled 或错误事件；错误时抛出原始错误。 */
+/** 极小探活请求：prompt "ping"，经错误追踪器等待终局；终局带错误时抛出。 */
 export async function probeModelHealth(client: ProbeClient, timeoutMs = 60_000): Promise<void> {
   // 与 prompt() 一致：先注册事件等待器再发命令，避免极短回合在 RPC response 前 settled 的竞态
-  const completion = client.waitForEvent(
-    (event) => {
-      if (event.type === 'agent_settled') return true
-      if (event.type !== 'message_update') return false
-      const delta = (event.assistantMessageEvent ?? {}) as Record<string, unknown>
-      return delta.type === 'error'
-    },
-    timeoutMs
-  )
-  const [, terminal] = await Promise.all([
+  const tracker = createLlmErrorTracker()
+  const completion = client.waitForEvent((event) => tracker.isTerminal(event), timeoutMs)
+  await Promise.all([
     client.command({ type: 'prompt', message: 'ping' }, timeoutMs),
     completion
   ])
-  if (terminal.type === 'message_update') {
-    const delta = (terminal.assistantMessageEvent ?? {}) as Record<string, unknown>
-    throw new Error(String(delta.errorMessage ?? delta.error ?? '探活请求失败'))
-  }
+  const error = tracker.terminalError()
+  if (error) throw new Error(error)
 }

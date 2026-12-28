@@ -2,6 +2,11 @@ import type { DesignBrowserMessages } from '../zh-CN/designBrowser'
 
 export const designBrowser: DesignBrowserMessages = {
   backToWorkspace: '← Workspace',
+  narrowPanes: {
+    hierarchy: 'Hierarchy',
+    source: 'Source',
+    signals: 'Signals & Trace'
+  },
   selectTopTitle: 'Multiple root modules detected; select the design top',
   elaborating: 'Elaborating…',
   reElaborate: 'Re-elaborate',

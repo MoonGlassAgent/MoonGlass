@@ -21,6 +21,18 @@ export const components = {
     title: '界面组件发生异常',
     description: 'MoonGlass 已隔离本次界面错误，项目文件和 Agent 会话不会丢失。请重新加载界面；若问题重复出现，可根据下方信息定位。',
     reload: '重新加载界面'
+  },
+  mermaid: {
+    badge: 'Mermaid 框图',
+    loading: '正在渲染 Mermaid 框图...',
+    showSource: '查看源码',
+    showDiagram: '查看框图',
+    zoomOut: '缩小',
+    zoomIn: '放大',
+    zoomReset: '重置缩放',
+    expand: '全屏查看',
+    closeFullscreen: '关闭全屏',
+    renderError: 'Mermaid 框图渲染失败，已回退显示源码：{reason}'
   }
 }
 

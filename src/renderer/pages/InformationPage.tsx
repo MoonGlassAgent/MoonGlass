@@ -4,6 +4,7 @@ import { APP_INFO } from '@shared/app-info'
 import logoUrl from '../assets/logo.png'
 import wechatContactUrl from '../assets/wechat-commercial-contact.jpg'
 import { useTranslation, type MessageKey } from '../i18n'
+import { LicensePanel } from '../components/LicensePanel'
 
 const FLOW: ReadonlyArray<{ number: string; titleKey: MessageKey; descriptionKey: MessageKey }> = [
   { number: '1', titleKey: 'information.flow.step1.title', descriptionKey: 'information.flow.step1.description' },
@@ -67,6 +68,7 @@ export function InformationPage(): React.JSX.Element {
               </p>
             </div>
           </div>
+          <LicensePanel />
         </section>
 
         <section>

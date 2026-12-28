@@ -1,61 +1,49 @@
 /**
  * 路由定义（TanStack Router，代码式路由）
+ * Stage 3：根壳统一为 WorkbenchShell；项目/欢迎/通用助手在壳内切换，旧专业页路由重定向到右侧插件画布。
  */
 
 import {
+  createHashHistory,
   createRootRoute,
   createRoute,
   createRouter,
-  createHashHistory,
-  lazyRouteComponent,
-  redirect
+  lazyRouteComponent
 } from '@tanstack/react-router'
-import { AppLayout } from './layouts/AppLayout'
-import { ProjectsPage } from './pages/ProjectsPage'
+import { WorkbenchShell } from './layouts/WorkbenchShell'
+import { ConversationStage } from './components/shell/ConversationStage'
 
-const WorkspacePage = lazyRouteComponent(() => import('./pages/WorkspacePage'), 'WorkspacePage')
-const IntegrationProjectPage = lazyRouteComponent(() => import('./pages/IntegrationProjectPage'), 'IntegrationProjectPage')
-const BoardPage = lazyRouteComponent(() => import('./pages/BoardPage'), 'BoardPage')
-const ProjectDashboardPage = lazyRouteComponent(() => import('./pages/ProjectDashboardPage'), 'ProjectDashboardPage')
 const DesignBrowserPage = lazyRouteComponent(() => import('./pages/DesignBrowserPage'), 'DesignBrowserPage')
 const VerificationPosturePage = lazyRouteComponent(() => import('./pages/VerificationPosturePage'), 'VerificationPosturePage')
+const ProjectDashboardPage = lazyRouteComponent(() => import('./pages/ProjectDashboardPage'), 'ProjectDashboardPage')
+const BoardPage = lazyRouteComponent(() => import('./pages/BoardPage'), 'BoardPage')
 const IpLibraryPage = lazyRouteComponent(() => import('./pages/IpLibraryPage'), 'IpLibraryPage')
 const ProcessLibrariesPage = lazyRouteComponent(() => import('./pages/ProcessLibrariesPage'), 'ProcessLibrariesPage')
 const ScriptsPage = lazyRouteComponent(() => import('./pages/ScriptsPage'), 'ScriptsPage')
 const KnowledgePage = lazyRouteComponent(() => import('./pages/KnowledgePage'), 'KnowledgePage')
-const PiChatPage = lazyRouteComponent(() => import('./pages/PiChatPage'), 'PiChatPage')
 const SettingsPage = lazyRouteComponent(() => import('./pages/SettingsPage'), 'SettingsPage')
 const InformationPage = lazyRouteComponent(() => import('./pages/InformationPage'), 'InformationPage')
 
 const rootRoute = createRootRoute({
-  component: AppLayout
+  component: WorkbenchShell
 })
 
 const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
-  beforeLoad: () => {
-    throw redirect({ to: '/projects' })
-  },
-  component: () => null
+  component: ConversationStage
 })
 
 const projectsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/projects',
-  component: ProjectsPage
+  component: ConversationStage
 })
 
 const workspaceRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/workspace/$projectId',
-  component: WorkspacePage
-})
-
-const integrationProjectRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/integration/$projectId',
-  component: IntegrationProjectPage
+  component: ConversationStage
 })
 
 const designBrowserRoute = createRoute({
@@ -70,16 +58,16 @@ const verificationPostureRoute = createRoute({
   component: VerificationPosturePage
 })
 
+const projectDashboardRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/project-dashboard/$projectId',
+  component: ProjectDashboardPage
+})
+
 const boardRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/board/$projectId',
   component: BoardPage
-})
-
-const projectDashboardRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/dashboard/$projectId',
-  component: ProjectDashboardPage
 })
 
 const ipLibraryRoute = createRoute({
@@ -109,7 +97,7 @@ const knowledgeRoute = createRoute({
 const piChatRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/pi-chat',
-  component: PiChatPage
+  component: ConversationStage
 })
 
 const settingsRoute = createRoute({
@@ -128,11 +116,10 @@ const routeTree = rootRoute.addChildren([
   indexRoute,
   projectsRoute,
   workspaceRoute,
-  integrationProjectRoute,
-  boardRoute,
-  projectDashboardRoute,
   designBrowserRoute,
   verificationPostureRoute,
+  projectDashboardRoute,
+  boardRoute,
   ipLibraryRoute,
   processLibrariesRoute,
   scriptsRoute,
@@ -142,8 +129,6 @@ const routeTree = rootRoute.addChildren([
   informationRoute
 ])
 
-// file:// 加载的 Electron 页面 pathname 是磁盘路径，browser history 无法匹配 '/' 等路由
-// （表现为启动后 Not Found）；hash history 以 index.html#/projects 形式工作，与加载方式无关。
 export const router = createRouter({ routeTree, history: createHashHistory() })
 
 declare module '@tanstack/react-router' {

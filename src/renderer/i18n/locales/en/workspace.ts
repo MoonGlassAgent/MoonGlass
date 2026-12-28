@@ -6,9 +6,25 @@ export const workspace: WorkspaceMessages = {
   currentPhase: 'Current phase: {phase} · {label}',
   startChange: 'New Change',
   generateDashboard: 'Project Status Dashboard',
+  flowBoard: 'Process Board',
   generatingDashboard: 'Generating…',
   verificationPosture: 'Verification Posture',
-  board: 'Process Board',
+  designReview: {
+    action: 'Dispatch Design Review',
+    starting: 'Dispatching…',
+    dispatched: 'Independent design review dispatched. Results will be written to the report and findings list',
+    failed: 'Failed to dispatch design review: {error}',
+    accept: 'Analyze review findings and modify',
+    accepting: 'Analyzing and modifying…',
+    accepted: 'The original implementation session was triggered to analyze each review finding; see the activity ledger for fixes and re-review progress',
+    acceptFailed: 'Failed to analyze review findings: {error}'
+  },
+  complexSubsystem: {
+    archAction: 'Complex Subsystem Arch Split',
+    archTitle: 'Produce detailed microarchitecture, list heavy modules for isolated sessions and shared *_defs.vh contracts, and request user confirmation',
+    rtlAction: 'Complex Subsystem RTL Split',
+    rtlTitle: 'Freeze shared rtl/*_defs.vh and top interfaces first, dispatch rtl-module-worker per heavy module, then integrate and run full checks'
+  },
 
   gate: {
     recheck: '🔄 Re-run Gate Checks',
@@ -16,6 +32,10 @@ export const workspace: WorkspaceMessages = {
     forcedNotice: '⚠️ Force-advanced; leftover issues are flagged with a red exclamation mark',
     passed: '✅ Gate passed; ready to advance'
   },
+
+  saveCheckpoint: 'Save checkpoint',
+  checkpointSaved: 'Workspace checkpoint saved: {ref}',
+  checkpointFailed: 'Failed to save checkpoint: {error}',
 
   managedDialog: {
     title: 'One-Click Managed Run',
@@ -42,7 +62,37 @@ export const workspace: WorkspaceMessages = {
     sourcePhase: 'Starting Phase',
     descriptionLabel: 'Change / Defect Description',
     descriptionPlaceholder: 'Describe the symptom, expected behavior, affected interfaces, reproduction steps, or new specification...',
+    guardHint: 'Submitting automatically pauses any running VERIF loop, saves a rollback checkpoint, and tracks impacted modules and scenarios from real file changes.',
     submit: 'Create & Start'
+  },
+
+  changeBar: {
+    titleExplicit: 'Controlled Change {id}',
+    titleImplicit: 'Upstream Edit {id}',
+    level: {
+      'L0-non-functional': 'L0 Non-Functional',
+      'L1-local': 'L1 Local Scope',
+      'L2-cross-phase': 'L2 Cross-Phase'
+    },
+    autoPausedVerif: 'VERIF loop auto-paused',
+    modulesSummary: 'Modules: {modules}',
+    scenariosSummary: '{count} affected scenarios',
+    filesSummary: '{count} engineering files changed',
+    l0Hint: 'Semantic RTL hash unchanged (comments/formatting only); safe to close without rerun',
+    runTargetedRegression: 'Targeted Regression ({count})',
+    respondNextPhase: 'Respond {phase}',
+    verifyPhase: 'Verify {phase}',
+    markNonFunctional: 'Non-Functional (Skip Rerun)',
+    rollback: 'Rollback Baseline',
+    rollbackConfirm: 'Rollback to the pre-change baseline checkpoint?\nUncommitted edits will be reverted and active Agent/VERIF runs will stop first.',
+    rollbackDone: 'Rolled back to pre-change baseline',
+    rollbackFailed: 'Rollback failed: {error}',
+    markedNonFunctional: 'Marked as non-functional; downstream rerun waived',
+    verifyPassed: '{phase} gate verification passed; change step closed',
+    verifyBlocked: '{reason}',
+    viewCr: 'CR Doc',
+    refresh: 'Refresh Impact',
+    close: 'Close'
   },
 
   changeKind: {
@@ -126,7 +176,8 @@ export const workspace: WorkspaceMessages = {
     resetPurgeNote: 'The phase session history will also be deleted; the phase will not restart automatically — start it via chat or a managed run.\n',
     resetPurgeConfirm: 'This permanently deletes the artifacts and cannot be undone. Confirm permanent deletion?',
     fastTrack: 'This skips verification and QA checks and goes straight to synthesis.\n\nThis path is only for quick area estimation; synthesis results are not evidence of functional verification, quality sign-off, or release readiness. Continue?',
-    completeProject: 'Confirm synthesis is complete and mark the project as done?'
+    completeProject: 'Confirm synthesis is complete and mark the project as done?',
+    completeGateBlocked: 'SYNTH completion gate failed ({count} failed checks: {checks}).\n\nClick "Cancel" to inspect the details on the phase board and fix them with the Agent;\nClick "OK" to force-complete the project with unresolved items flagged in red.'
   },
 
   log: {
@@ -137,6 +188,10 @@ export const workspace: WorkspaceMessages = {
     fileOpenFailed: 'Failed to open file: {path}: {error}',
     advanceFailed: 'Phase advance failed: {error}',
     forceAdvanced: '⚠️ User confirmed force-advancing to {phase} with failing gate checks',
+    completeBlocked: '❌ SYNTH completion gate blocked ({count} failed); details shown on the phase board',
+    forceCompleted: '⚠️ User confirmed force-completing the project with unresolved gate issues',
+    projectCompleted: '✅ Synthesis closed out; project marked complete',
+    completeFailed: 'Project completion failed: {error}',
     rechecking: '🔄 Re-running gate checks...',
     gateFailed: '❌ Gate not passed',
     gateCheckDone: '✅ Gate checks complete',
@@ -188,6 +243,10 @@ export const workspace: WorkspaceMessages = {
     changeCreated: 'Created {kind} {id}; entered {phase}',
     synthesisStart: '⚙ Starting logic synthesis...',
     synthesisDone: 'Synthesis evaluation complete',
-    synthesisSendFailed: '❌ Failed to send synthesis instruction: {error}'
+    synthesisSendFailed: '❌ Failed to send synthesis instruction: {error}',
+    complexArchStart: 'Starting complex-subsystem architecture split...',
+    complexArchDone: 'Complex-subsystem architecture split complete',
+    complexRtlStart: 'Starting complex-subsystem RTL split implementation...',
+    complexRtlDone: 'Complex-subsystem RTL split implementation complete'
   }
 }

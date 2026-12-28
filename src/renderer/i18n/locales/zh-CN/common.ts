@@ -16,6 +16,8 @@ export const common = {
   retry: '重试',
   search: '搜索',
   loading: '加载中…',
+  bootstrapBackground: '正在后台初始化 EDA 工具链与 Agent，项目浏览和文档查看已可用',
+  bootstrapDegraded: '部分后台服务未能启动，相关功能暂不可用：{error}',
   loadFailed: '加载失败',
   none: '无',
   copy: '复制',
@@ -23,7 +25,14 @@ export const common = {
   error: '错误',
   success: '成功',
   all: '全部',
-  language: '语言'
+  language: '语言',
+  view: '查看',
+  goToHandle: '前往处理',
+  listSeparator: '、',
+  sentenceSeparator: '；',
+  listMore: '等 {count} 项',
+  notDefined: '未定义',
+  notRecorded: '未记录'
 }
 
 export type CommonMessages = typeof common

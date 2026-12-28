@@ -19,7 +19,7 @@ export const ipLibrary = {
   footnote: 'MoonGlass 会自动跳过构建目录，按 metadata、源码目录和 HDL 文件识别 IP 边界，并提取协议、接口角色与组件用途；不会执行库内脚本，也不会修改源文件。',
   errorNoPath: '请先选择或输入 IP 库目录',
   importedTip: '已导入 {name}，索引到 {count} 个 IP',
-  piAnalyzedTip: 'Pi 已完成 {name} 的语义分析，共更新 {count} 个 IP',
+  piAnalyzedTip: 'AI 已完成 {name} 的语义分析，共更新 {count} 个 IP',
   registered: {
     title: '已登记 IP 库',
     empty: '尚未登记 IP 库'
@@ -69,7 +69,7 @@ export const ipLibrary = {
     empty: '暂无 IP'
   },
   confidence: '识别 {percent}%',
-  piEnhanced: 'Pi 增强',
+  piEnhanced: 'AI 增强',
   presets: {
     busInterface: '总线接口',
     storage: '存储相关',

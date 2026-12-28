@@ -19,9 +19,9 @@ export function FixWindowBanner({ fix }: FixWindowBannerProps): React.JSX.Elemen
   const { t } = useTranslation()
   if (!fix) return null
   const text = t('verifRun.window.banner', { rootCauseId: fix.rootCauseId, scenarioId: fix.scenarioId })
-  return <div className="flex items-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-800" role="status">
-    <Lock size={13} className="shrink-0 animate-pulse text-amber-600" />
+  return <div className="flex items-center gap-2 rounded-xl border border-warning-border bg-warning-soft px-4 py-2 text-xs text-warning" role="status">
+    <Lock size={13} className="shrink-0 animate-pulse text-warning" />
     <span className="min-w-0 flex-1 truncate" title={text}>{text}</span>
-    {fix.startedAt && <span className="shrink-0 text-[10px] text-amber-600">{t('verifRun.window.since', { time: formatVerifTimestamp(fix.startedAt) })}</span>}
+    {fix.startedAt && <span className="shrink-0 text-[10px] text-warning/80">{t('verifRun.window.since', { time: formatVerifTimestamp(fix.startedAt) })}</span>}
   </div>
 }

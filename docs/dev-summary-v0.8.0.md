@@ -1,8 +1,8 @@
 # MoonGlass 开发进度说明 — v0.8.0（最新开发报告）
 
-> **日期**：2026-08-31
-> **代码分支**：`feature/rtl-design-browser`
-> **前一份报告**：[`dev-summary-v0.3.md`](./dev-summary-v0.3.md)
+> **日期**：2026-08-31  
+> **代码分支**：`feature/rtl-design-browser`  
+> **前一份报告**：[`dev-summary-v0.3.md`](./dev-summary-v0.3.md)  
 > **设计依据**：根目录 `ChipForge_Studio_Specification.md`
 
 ## 1. 当前结论

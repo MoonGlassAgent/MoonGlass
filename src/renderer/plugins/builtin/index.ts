@@ -1,0 +1,12 @@
+export {
+  BUILTIN_PLUGIN_IDS,
+  GLOBAL_ASSET_PLUGIN_IDS,
+  PROJECT_BUILTIN_PLUGIN_IDS,
+  SHELL_PLUGIN_IDS,
+  ensureBuiltinPlugins
+} from './builtinRegistry'
+export {
+  PROJECT_LEGACY_PLUGIN_ROUTES,
+  GLOBAL_LEGACY_PLUGIN_ROUTES,
+  SHELL_PLUGIN_ID_SET
+} from './ids'

@@ -77,7 +77,7 @@ function LevelLadder({ entries }: { entries: DiagnosticReplayEntry[] }): React.J
 }
 
 /** 诊断账本区块：摘要行常驻，点击展开时间线。 */
-export function DiagnosticTimelineSection({ diagnostic, onOpenEvidence, utEscalations }: DiagnosticTimelineSectionProps): React.JSX.Element | null {
+export function DiagnosticTimelineSection({ diagnostic, onOpenEvidence }: DiagnosticTimelineSectionProps): React.JSX.Element | null {
   const { t } = useTranslation()
   const attempts = diagnostic?.attempts ?? []
   // 重放推导：mode 演化 + 首次进入 DIAGNOSTIC_ENHANCEMENT 的触发点

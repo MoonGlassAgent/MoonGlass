@@ -13,9 +13,17 @@ import {
   type Phase,
   type PhaseStatus
 } from '@shared/types'
+import {
+  BUILTIN_WORKFLOW_PACK_IDS,
+  LEGACY_WORKFLOW_PACK_ID,
+  createBuiltinWorkflowPacks,
+  isFastDesignPack,
+  nextPhaseInPack,
+  prevPhaseInPack
+} from '@shared/workflow-pack'
 import { RotateCcw, Trash2 } from 'lucide-react'
-import type { DesignReviewControlState, DesignReviewType } from '@shared/ipc-contract'
-import { useTranslation, phaseLabel } from '../i18n'
+import { gateCheckName, useTranslation, phaseLabel } from '../i18n'
+import { PhaseCapabilityPlanPanel } from './PhaseCapabilityPlanPanel'
 
 const STATUS_STYLES: Record<PhaseStatus, string> = {
   locked: 'border-zinc-300 bg-zinc-100 text-zinc-400',
@@ -46,6 +54,8 @@ interface PhaseBoardProps {
   onAdvance?: (to: Phase) => void
   onRollback?: (to: Phase) => void
   onFastTrackSynthesis?: () => void
+  onCrystallizeContract?: () => void
+  onPromoteToSignoff?: () => void
   onCompleteProject?: () => void
   onFixGateIssues?: (phase: Phase, results: GateCheckResult[]) => void
   onRespondChange?: (phase: Phase) => void
@@ -54,12 +64,8 @@ interface PhaseBoardProps {
   backgroundRunningPhases?: Phase[]
   /** 最近一次推进尝试的门禁结果（含被阻断的情况） */
   gate?: GatePanelData | null
-  designReviewControl?: DesignReviewControlState | null
-  designReviewBusy?: boolean
-  onDispatchDesignReview?: (type: DesignReviewType) => void
-  onAcceptDesignReview?: (type: DesignReviewType) => void
-  onPauseDesignReview?: (type: DesignReviewType) => void
-  onResumeDesignReview?: (type: DesignReviewType) => void
+  /** 当前阶段附加操作，与推进/回退按钮同行右对齐 */
+  trailingActions?: React.ReactNode
 }
 
 export function PhaseBoard({
@@ -68,30 +74,32 @@ export function PhaseBoard({
   onAdvance,
   onRollback,
   onFastTrackSynthesis,
+  onCrystallizeContract,
+  onPromoteToSignoff,
   onCompleteProject,
   onFixGateIssues,
   onRespondChange,
   onResetPhase,
   backgroundRunningPhases,
   gate,
-  designReviewControl,
-  designReviewBusy = false,
-  onDispatchDesignReview,
-  onAcceptDesignReview,
-  onPauseDesignReview,
-  onResumeDesignReview
+  trailingActions
 }: PhaseBoardProps): React.JSX.Element {
   const { t } = useTranslation()
-  const currentIdx = PHASE_ORDER.indexOf(project.currentPhase)
-  const nextPhase = PHASE_ORDER[currentIdx + 1] as Phase | undefined
-  const prevPhase = PHASE_ORDER[currentIdx - 1] as Phase | undefined
-  const designReviewType: DesignReviewType | null = project.currentPhase === 'ARCH' ? 'arch-consistency' : project.currentPhase === 'RTL' ? 'rtl-semantic' : null
-  const designReviewRunning = designReviewControl?.status === 'running' || designReviewControl?.status === 'pausing'
+  const activePack = createBuiltinWorkflowPacks().find(
+    (item) => item.id === (project.workflowPackId ?? LEGACY_WORKFLOW_PACK_ID)
+  )
+  const fastDesign = isFastDesignPack(activePack)
+  const isIpFast = activePack?.id === BUILTIN_WORKFLOW_PACK_IDS.ipFast
+  const visiblePhases = isIpFast ? activePack.phases : PHASE_ORDER
+  const nextPhase = nextPhaseInPack(project.currentPhase, activePack)
+  const prevPhase = prevPhaseInPack(project.currentPhase, activePack)
+  const displayPhaseName = (phase: Phase): string =>
+    isIpFast && phase === 'RTL' ? t('phaseBoard.designAndRtlLabel') : phaseLabel(phase)
 
   return (
     <div className="relative z-40 flex flex-col gap-2">
       <div className="flex items-center gap-1">
-        {PHASE_ORDER.map((phase, idx) => {
+        {visiblePhases.map((phase, idx) => {
           const phaseState = project.phases[phase]
           const status = phaseState.status
           const isCurrent = phase === project.currentPhase
@@ -102,7 +110,7 @@ export function PhaseBoard({
             <div key={phase} className="flex items-center gap-1">
               {idx > 0 && <span className="text-zinc-400">→</span>}
               <div
-                title={t('phaseBoard.nodeTitle', { phase: phaseLabel(phase), status, count: phaseState.deliverables.length })}
+                title={t('phaseBoard.nodeTitle', { phase: displayPhaseName(phase), status, count: phaseState.deliverables.length })}
                 onDoubleClick={() => onEnterPhase?.(phase)}
                 className={`group flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-sm transition-colors ${
                   changePending ? 'border-yellow-400 bg-yellow-50 text-yellow-800' : STATUS_STYLES[status]
@@ -112,7 +120,7 @@ export function PhaseBoard({
               >
                 <span className={`h-2 w-2 rounded-full ${changePending ? 'bg-yellow-500' : STATUS_DOTS[status]}`} />
                 <span className="font-medium">{phase}</span>
-                <span className="text-xs opacity-70">{phaseLabel(phase)}</span>
+                <span className="text-xs opacity-70">{displayPhaseName(phase)}</span>
                 {backgroundRunningPhases?.includes(phase) && (
                   <span
                     title={t('phaseBoard.backgroundRunningTitle', { phase: phaseLabel(phase) })}
@@ -156,7 +164,7 @@ export function PhaseBoard({
                         <span className="block space-y-2">
                           {unresolved.map((result) => (
                             <span key={result.checkId} className="block border-l-2 border-red-400 pl-2">
-                              <span className="block font-medium text-zinc-900">{result.checkName}</span>
+                              <span className="block font-medium text-zinc-900">{gateCheckName(result.checkId, result.checkName)}</span>
                               <span className="mt-0.5 block whitespace-pre-wrap leading-5">{result.message}</span>
                             </span>
                           ))}
@@ -189,53 +197,31 @@ export function PhaseBoard({
         })}
       </div>
 
-      <div className="flex flex-wrap gap-2 text-xs">
-        {designReviewType && onDispatchDesignReview && (
-          <button
-            type="button"
-            disabled={designReviewBusy || designReviewRunning}
-            onClick={() => onDispatchDesignReview(designReviewType)}
-            className="rounded border border-violet-300 bg-violet-100 px-2 py-1 font-medium text-violet-800 hover:bg-violet-200 disabled:opacity-50"
-          >
-            {t('phaseBoard.dispatchDesignReview')}
-          </button>
-        )}
-        {designReviewType && onAcceptDesignReview && (
-          <button
-            type="button"
-            disabled={designReviewBusy || designReviewRunning}
-            onClick={() => onAcceptDesignReview(designReviewType)}
-            className="rounded border border-blue-300 bg-blue-100 px-2 py-1 font-medium text-blue-800 hover:bg-blue-200 disabled:opacity-50"
-          >
-            {t('phaseBoard.acceptDesignReview')}
-          </button>
-        )}
-        {designReviewType && designReviewControl?.status === 'paused' && onResumeDesignReview && (
-          <button
-            type="button"
-            disabled={designReviewBusy}
-            onClick={() => onResumeDesignReview(designReviewType)}
-            className="rounded border border-emerald-300 bg-emerald-100 px-2 py-1 font-medium text-emerald-800 hover:bg-emerald-200 disabled:opacity-50"
-          >
-            {t('phaseBoard.resumeDesignReview')}
-          </button>
-        )}
-        {designReviewType && designReviewRunning && onPauseDesignReview && (
-          <button
-            type="button"
-            disabled={designReviewBusy || designReviewControl?.status === 'pausing'}
-            onClick={() => onPauseDesignReview(designReviewType)}
-            className="rounded border border-amber-300 bg-amber-100 px-2 py-1 font-medium text-amber-800 hover:bg-amber-200 disabled:opacity-50"
-          >
-            {designReviewControl?.status === 'pausing' ? t('phaseBoard.pausingDesignReview') : t('phaseBoard.pauseDesignReview')}
-          </button>
-        )}
+      <div className="flex flex-wrap items-center gap-2 text-xs">
         {nextPhase && onAdvance && (
           <button
             onClick={() => onAdvance(nextPhase)}
             className="rounded border border-blue-200 bg-blue-50 px-2 py-1 text-blue-700 hover:bg-blue-100"
           >
-            {t('phaseBoard.advanceTo', { phase: nextPhase })}
+            {fastDesign && project.currentPhase === 'RTL' && nextPhase === 'VERIF'
+              ? t('phaseBoard.freezeToVerif')
+              : t('phaseBoard.advanceTo', { phase: nextPhase })}
+          </button>
+        )}
+        {fastDesign && project.currentPhase === 'RTL' && onCrystallizeContract && (
+          <button
+            onClick={onCrystallizeContract}
+            className="rounded border border-emerald-300 bg-emerald-50 px-2 py-1 text-emerald-700 hover:bg-emerald-100"
+          >
+            {t('phaseBoard.crystallizeContract')}
+          </button>
+        )}
+        {activePack?.promotableToPackId && onPromoteToSignoff && (
+          <button
+            onClick={onPromoteToSignoff}
+            className="rounded border border-violet-300 bg-violet-50 px-2 py-1 text-violet-700 hover:bg-violet-100"
+          >
+            {t('phaseBoard.promoteToSignoff')}
           </button>
         )}
         {prevPhase && onRollback && (
@@ -269,6 +255,8 @@ export function PhaseBoard({
             {t('phaseBoard.projectCompleted')}
           </span>
         )}
+        <PhaseCapabilityPlanPanel projectId={project.id} phase={project.currentPhase} refreshKey={project.updatedAt} />
+        {trailingActions && <div className="ml-auto flex flex-wrap items-center gap-2">{trailingActions}</div>}
       </div>
 
       {gate && gate.results.length > 0 && (
@@ -307,7 +295,7 @@ export function PhaseBoard({
                         : 'text-emerald-700'
                   }`}
                 >
-                  {r.checkName} — {r.message}
+                  {gateCheckName(r.checkId, r.checkName)} — {r.message}
                 </span>
               </li>
             ))}

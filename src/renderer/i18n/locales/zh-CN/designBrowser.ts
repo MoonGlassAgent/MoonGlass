@@ -2,6 +2,11 @@
 
 export const designBrowser = {
   backToWorkspace: '← 工作区',
+  narrowPanes: {
+    hierarchy: '层级',
+    source: '源码',
+    signals: '信号与追踪'
+  },
   selectTopTitle: '检测到多个根模块，请选择设计顶层',
   elaborating: 'Elaborating…',
   reElaborate: '重新解析',

@@ -16,9 +16,9 @@ import { formatVerifTimestamp, type VerifRunDecisionEntryView, type VerifRunDeci
 
 /** 决策来源徽标（规则=蓝 / LLM=紫 / 人工=绿，§7.1 动作来源徽标同口径） */
 export const DECISION_SOURCE_META: Record<VerifRunDecisionSource, { labelKey: 'verifRun.loop.source.rule' | 'verifRun.loop.source.llm' | 'verifRun.loop.source.human'; cls: string }> = {
-  rule: { labelKey: 'verifRun.loop.source.rule', cls: 'bg-sky-100 text-sky-700' },
-  llm: { labelKey: 'verifRun.loop.source.llm', cls: 'bg-violet-100 text-violet-700' },
-  human: { labelKey: 'verifRun.loop.source.human', cls: 'bg-emerald-100 text-emerald-700' }
+  rule: { labelKey: 'verifRun.loop.source.rule', cls: 'bg-info-soft text-info' },
+  llm: { labelKey: 'verifRun.loop.source.llm', cls: 'bg-violet-soft text-violet' },
+  human: { labelKey: 'verifRun.loop.source.human', cls: 'bg-success-soft text-success' }
 }
 
 export interface ProposedDecisionCardProps {
@@ -44,47 +44,45 @@ export function ProposedDecisionCard({ decision, onDecide }: ProposedDecisionCar
       setBusy(false)
     }
   }
-  return <div className="rounded border border-violet-200 bg-violet-50/50 p-3">
+  return <div className="rounded-xl border border-violet-border bg-violet-soft/60 p-3">
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-      <span className="font-mono text-[11px] font-semibold text-zinc-700">{decision.id || '—'}</span>
+      <span className="font-mono text-[11px] font-semibold text-fg-secondary">{decision.id || '—'}</span>
       <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${source.cls}`}>{t(source.labelKey)}</span>
-      {decision.action.actionId && <span className="font-mono text-[10px] text-zinc-500">{decision.action.actionId}</span>}
-      {decision.createdAt && <span className="ml-auto text-[10px] text-zinc-400">{formatVerifTimestamp(decision.createdAt)}</span>}
+      {decision.action.actionId && <span className="font-mono text-[10px] text-muted">{decision.action.actionId}</span>}
+      {decision.createdAt && <span className="ml-auto text-[10px] text-faint">{formatVerifTimestamp(decision.createdAt)}</span>}
     </div>
     {/* 主视觉：humanSummary（IP 行为语言，完整显示不截断）；旧提案回退 rationale */}
-    <div className="mt-1.5 text-[10px] font-medium uppercase tracking-wide text-zinc-400">{t('verifRun.loop.humanSummary')}</div>
-    <p className="mt-0.5 text-xs leading-5 text-zinc-800">{decision.humanSummary || decision.rationale}</p>
+    <div className="mt-1.5 text-[10px] font-medium uppercase tracking-wide text-faint">{t('verifRun.loop.humanSummary')}</div>
+    <p className="mt-0.5 text-xs leading-5 text-fg">{decision.humanSummary || decision.rationale}</p>
     {/* 技术细节折叠区（默认收起）：有 humanSummary 时 rationale 也收进来 */}
     <button
       type="button"
       onClick={() => setDetailsOpen((open) => !open)}
       aria-expanded={detailsOpen}
-      className="mt-1.5 inline-flex items-center gap-1 text-[11px] text-zinc-500 hover:text-zinc-800"
+      className="mt-1.5 inline-flex items-center gap-1 text-[11px] text-muted hover:text-fg"
     >
       {detailsOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}{t('verifRun.loop.techDetails')}
     </button>
-    {detailsOpen && <div className="mt-1.5 space-y-1 border-t border-violet-100 pt-2">
-      {decision.humanSummary && decision.rationale && <p className="text-[11px] leading-4 text-zinc-600">{t('verifRun.loop.rationaleLabel')}：{decision.rationale}</p>}
-      {decision.action.prompt && <p className="font-mono text-[10px] text-zinc-500">{t('verifRun.loop.promptLabel')}：{decision.action.prompt}</p>}
-      <div className="grid gap-x-4 gap-y-0.5 text-[11px] text-zinc-600 sm:grid-cols-2">
+    {detailsOpen && <div className="mt-1.5 space-y-1 border-t border-violet-border/60 pt-2">
+      {decision.humanSummary && decision.rationale && <p className="text-[11px] leading-4 text-fg-secondary">{t('verifRun.loop.rationaleLabel')}：{decision.rationale}</p>}
+      {decision.action.prompt && <p className="font-mono text-[10px] text-muted">{t('verifRun.loop.promptLabel')}：{decision.action.prompt}</p>}
+      <div className="grid gap-x-4 gap-y-0.5 text-[11px] text-fg-secondary sm:grid-cols-2">
         {decision.action.expectedOutput && <span>{t('verifRun.loop.expectedLabel')}：{decision.action.expectedOutput}</span>}
         {decision.action.stopCriteria && <span>{t('verifRun.loop.stopCriteriaLabel')}：{decision.action.stopCriteria}</span>}
       </div>
-      <span className="block text-[10px] text-zinc-400">{t('verifRun.loop.evidenceCount', { count: decision.evidenceRefs.length })}</span>
+      <span className="block text-[10px] text-faint">{t('verifRun.loop.evidenceCount', { count: decision.evidenceRefs.length })}</span>
     </div>}
     <div className="mt-2 flex items-center gap-2">
-      {!detailsOpen && <span className="text-[10px] text-zinc-400">{t('verifRun.loop.evidenceCount', { count: decision.evidenceRefs.length })}</span>}
+      {!detailsOpen && <span className="text-[10px] text-faint">{t('verifRun.loop.evidenceCount', { count: decision.evidenceRefs.length })}</span>}
       <div className="ml-auto flex gap-2">
-        <button type="button" onClick={() => void decide('approved')} disabled={busy} title={t('verifRun.loop.approveHint')} className="inline-flex items-center gap-1 rounded border border-emerald-300 bg-white px-2.5 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-50 disabled:opacity-50">
-          <Check size={12} />{t('verifRun.loop.approveExecute')}
+        <button type="button" onClick={() => void decide('approved')} disabled={busy} className="inline-flex items-center gap-1 rounded-lg border border-success-border bg-surface px-2.5 py-1 text-xs font-medium text-success hover:bg-success-soft disabled:opacity-50">
+          <Check size={12} />{t('verifRun.loop.approve')}
         </button>
-        <button type="button" onClick={() => void decide('rejected')} disabled={busy} title={t('verifRun.loop.rejectHint')} className="inline-flex items-center gap-1 rounded border border-red-300 bg-white px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50">
+        <button type="button" onClick={() => void decide('rejected')} disabled={busy} className="inline-flex items-center gap-1 rounded-lg border border-danger-border bg-surface px-2.5 py-1 text-xs font-medium text-danger hover:bg-danger-soft disabled:opacity-50">
           <X size={12} />{t('verifRun.loop.reject')}
         </button>
       </div>
     </div>
-    {/* 操作语义提示：让"批准/否决意味着什么"不靠猜（实测用户疑惑点） */}
-    <p className="mt-1.5 text-[10px] text-zinc-400">{t('verifRun.loop.decideHint')}</p>
-    {error && <p className="mt-2 rounded border border-red-200 bg-red-50 px-2.5 py-1.5 text-[11px] text-red-700">{error}</p>}
+    {error && <p className="mt-2 rounded-lg border border-danger-border bg-danger-soft px-2.5 py-1.5 text-[11px] text-danger">{error}</p>}
   </div>
 }

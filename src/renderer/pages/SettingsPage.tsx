@@ -12,11 +12,17 @@ import { CheckCircle2, Download, ExternalLink, MinusCircle, RefreshCw, Stethosco
 import type {
   EnvSelfCheckReport,
   InstallMissingSummary,
-  LlmProviderConfig,
   LlmProviderTestResult,
+  LlmProviderUpsertInput,
+  LlmProviderView,
   ToolDetection
 } from '@shared/types'
 import { ThemePicker } from '../components/ThemePicker'
+import { NotificationSection } from '../components/settings/NotificationSection'
+import { UserEnvironmentSection } from '../components/settings/UserEnvironmentSection'
+import { IntegrationSection } from '../components/settings/IntegrationSection'
+import { useConfirmDialog } from '../components/ui'
+import { usePetStore } from '../store/petStore'
 import { LOCALES, setLocale, useTranslation, type MessageKey } from '../i18n'
 
 const notifyLlmConfigurationChanged = (): void => {
@@ -30,8 +36,11 @@ export function SettingsPage(): React.JSX.Element {
     <div className="h-full overflow-y-auto p-6">
       <h1 className="mb-6 text-xl font-bold text-zinc-900">{t('settings.title')}</h1>
       <AppearanceSection />
+      <NotificationSection />
       <LlmProviderSection />
       <EdaDetectSection />
+      <UserEnvironmentSection />
+      <IntegrationSection />
       <section className="rounded-lg border border-dashed border-zinc-300 p-4 text-sm text-zinc-500">
         <h2 className="mb-1 font-semibold text-zinc-600">{t('settings.more.title')}</h2>
         {t('settings.more.description')}
@@ -42,20 +51,11 @@ export function SettingsPage(): React.JSX.Element {
 
 function AppearanceSection(): React.JSX.Element {
   const { t, locale } = useTranslation()
-  /** GPU 兼容开关：标记文件为准（启动时主进程读取），本地状态仅用于即时显示 */
-  const [gpuDisabled, setGpuDisabled] = useState(false)
-  useEffect(() => {
-    // 防御：旧版 preload（未重启主进程）没有该 API 时直接按未禁用显示，不让设置页崩溃
-    if (typeof window.moonglass.ui.getHardwareAccelerationDisabled === 'function') {
-      void window.moonglass.ui.getHardwareAccelerationDisabled().then(setGpuDisabled).catch(() => undefined)
-    }
-  }, [])
-  const toggleGpu = (disabled: boolean): void => {
-    setGpuDisabled(disabled)
-    if (typeof window.moonglass.ui.setHardwareAcceleration === 'function') {
-      void window.moonglass.ui.setHardwareAcceleration(disabled)
-    }
-  }
+  const isDsh = typeof document !== 'undefined' && document.documentElement.dataset.moonglassHost === 'dsh'
+  const petEnabled = usePetStore((state) => state.enabled)
+  const petBusy = usePetStore((state) => state.busy)
+  const setPetEnabled = usePetStore((state) => state.setEnabled)
+
   return (
     <section className="surface-panel mb-5 rounded-lg border border-zinc-200 bg-white p-4">
       <div className="mb-3">
@@ -63,20 +63,6 @@ function AppearanceSection(): React.JSX.Element {
         <p className="mt-0.5 text-xs text-zinc-500">{t('settings.appearance.description')}</p>
       </div>
       <ThemePicker />
-      <div className="mt-4 rounded border border-zinc-200 bg-zinc-50 px-3 py-2">
-        <label className="flex items-start gap-2 text-xs text-zinc-700">
-          <input
-            type="checkbox"
-            checked={gpuDisabled}
-            onChange={(event) => toggleGpu(event.target.checked)}
-            className="mt-0.5 h-3.5 w-3.5 accent-blue-600"
-          />
-          <span>
-            <span className="font-medium">{t('settings.appearance.gpuCompat')}</span>
-            <span className="mt-0.5 block text-[11px] text-zinc-500">{t('settings.appearance.gpuCompatHint')}</span>
-          </span>
-        </label>
-      </div>
       <div className="mt-4">
         <h3 className="mb-2 text-xs font-medium text-zinc-500">{t('common.language')}</h3>
         <div className="color-mode-picker" role="radiogroup" aria-label={t('common.language')}>
@@ -94,17 +80,43 @@ function AppearanceSection(): React.JSX.Element {
           ))}
         </div>
       </div>
+      {!isDsh && (
+        <div className="mt-4 border-t border-zinc-200/80 pt-4">
+          <label
+            htmlFor="appearance-pet-enabled"
+            className="flex cursor-pointer items-start gap-3 rounded-md border border-zinc-200/80 px-3 py-2.5 hover:bg-zinc-50"
+          >
+            <input
+              id="appearance-pet-enabled"
+              type="checkbox"
+              checked={petEnabled}
+              disabled={petBusy}
+              onChange={(event) => void setPetEnabled(event.target.checked)}
+              className="mt-0.5 size-4 rounded border-zinc-300 text-blue-600 focus:ring-blue-500"
+            />
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-medium text-zinc-800">{t('pet.toggle.label')}</span>
+              <span className="mt-0.5 block text-xs text-zinc-500">{t('pet.toggle.hint')}</span>
+            </span>
+          </label>
+        </div>
+      )}
     </section>
   )
 }
 
 // ==================== 模型服务 ====================
 
+function toProviderDraft(provider: LlmProviderView): LlmProviderUpsertInput {
+  const { hasApiKey: _hasApiKey, apiKeyPreview: _apiKeyPreview, storageEncrypted: _storageEncrypted, ...config } = provider
+  return { ...config, models: [...provider.models] }
+}
+
 function LlmProviderSection(): React.JSX.Element {
   const { t } = useTranslation()
-  const [providers, setProviders] = useState<LlmProviderConfig[] | null>(null)
+  const [providers, setProviders] = useState<LlmProviderView[] | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [draft, setDraft] = useState<LlmProviderConfig | null>(null)
+  const [draft, setDraft] = useState<LlmProviderUpsertInput | null>(null)
   const [saving, setSaving] = useState(false)
   const [savedTip, setSavedTip] = useState('')
   const [showKey, setShowKey] = useState(false)
@@ -117,14 +129,26 @@ function LlmProviderSection(): React.JSX.Element {
       setProviders(list)
       if (list.length > 0) {
         setSelectedId(list[0].id)
-        setDraft({ ...list[0], models: [...list[0].models] })
+        setDraft(toProviderDraft(list[0]))
       }
     })
   }, [])
 
-  const select = (p: LlmProviderConfig): void => {
+  useEffect(() => {
+    const refresh = async (): Promise<void> => {
+      const list = await window.moonglass.llm.list()
+      setProviders(list)
+      if (!selectedId) return
+      const selected = list.find((provider) => provider.id === selectedId)
+      if (selected && !saving) setDraft(toProviderDraft(selected))
+    }
+    window.addEventListener('moonglass:llm-config-changed', refresh)
+    return () => window.removeEventListener('moonglass:llm-config-changed', refresh)
+  }, [selectedId, saving])
+
+  const select = (p: LlmProviderView): void => {
     setSelectedId(p.id)
-    setDraft({ ...p, models: [...p.models] })
+    setDraft(toProviderDraft(p))
     setSavedTip('')
     setTestResult(null)
     setShowKey(false)
@@ -152,7 +176,7 @@ function LlmProviderSection(): React.JSX.Element {
     }
   }
 
-  const patch = (partial: Partial<LlmProviderConfig>): void => {
+  const patch = (partial: Partial<LlmProviderUpsertInput>): void => {
     setDraft((d) => (d ? { ...d, ...partial } : d))
     setTestResult(null)
   }
@@ -166,7 +190,7 @@ function LlmProviderSection(): React.JSX.Element {
     try {
       const saved = await window.moonglass.llm.upsert(next)
       setProviders((current) => current?.map((provider) => provider.id === saved.id ? saved : provider) ?? null)
-      setDraft({ ...saved, models: [...saved.models] })
+      setDraft(toProviderDraft(saved))
       setSavedTip(enabled ? t('settings.llm.enabled') : t('settings.llm.disabled'))
       notifyLlmConfigurationChanged()
       setTimeout(() => setSavedTip(''), 1600)
@@ -185,7 +209,7 @@ function LlmProviderSection(): React.JSX.Element {
       const saved = await window.moonglass.llm.upsert(draft)
       const list = await window.moonglass.llm.list()
       setProviders(list)
-      setDraft({ ...saved, models: [...saved.models] })
+      setDraft(toProviderDraft(saved))
       setSavedTip(saved.enabled ? t('settings.llm.savedEnabled') : t('settings.llm.savedDisabled'))
       notifyLlmConfigurationChanged()
       setTimeout(() => setSavedTip(''), 2000)
@@ -232,6 +256,26 @@ function LlmProviderSection(): React.JSX.Element {
     setNewModel('')
   }
 
+  if (document.documentElement.dataset.moonglassHost === 'dsh') {
+    return (
+      <section className="surface-panel mb-8 rounded-lg border border-zinc-200 bg-white p-4">
+        <h2 className="font-semibold text-zinc-800">{t('settings.llm.title')}</h2>
+        <p className="mt-1 text-sm text-zinc-500">{t('settings.llm.dshManaged')}</p>
+        {!providers ? <p className="mt-3 text-sm text-zinc-500">{t('common.loading')}</p> : (
+          <ul className="mt-4 space-y-2">
+            {providers.map((provider) => (
+              <li key={provider.id} className="rounded border border-zinc-200 px-3 py-2">
+                <strong className="text-sm text-zinc-800">{provider.name}</strong>
+                <span className="ml-2 text-xs text-emerald-600">DSH</span>
+                <div className="mt-1 font-mono text-xs text-zinc-500">{provider.models.join(' · ')}</div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    )
+  }
+
   return (
     <section className="surface-panel mb-8 rounded-lg border border-zinc-200 bg-white p-4">
       <div className="mb-3">
@@ -260,7 +304,7 @@ function LlmProviderSection(): React.JSX.Element {
                   >
                     <span className="truncate">{p.name}</span>
                     <span className="ml-2 flex items-center gap-1.5">
-                      {!p.apiKey && (
+                      {!p.hasApiKey && (
                         <span className="size-1.5 rounded-full bg-zinc-400" aria-label={t('settings.llm.noKey')} />
                       )}
                       {p.enabled && <span className="size-1.5 rounded-full bg-emerald-500" />}
@@ -321,9 +365,9 @@ function LlmProviderSection(): React.JSX.Element {
                 <div className="flex gap-2">
                   <input
                     type={showKey ? 'text' : 'password'}
-                    value={draft.apiKey}
+                    value={draft.apiKey ?? ''}
                     onChange={(e) => patch({ apiKey: e.target.value })}
-                    placeholder="sk-…"
+                    placeholder={providers?.find((provider) => provider.id === draft.id)?.apiKeyPreview || 'sk-…'}
                     className="w-full rounded border border-zinc-300 bg-white px-3 py-2 font-mono text-sm text-zinc-800"
                   />
                   <button
@@ -332,7 +376,19 @@ function LlmProviderSection(): React.JSX.Element {
                   >
                     {showKey ? t('settings.llm.hideKey') : t('settings.llm.showKey')}
                   </button>
+                  {providers?.find((provider) => provider.id === draft.id)?.hasApiKey && (
+                    <button
+                      onClick={() => patch({ apiKey: '' })}
+                      className="shrink-0 rounded border border-red-300 px-3 text-xs text-red-600 hover:bg-red-50"
+                    >
+                      {t('settings.llm.clearKey')}
+                    </button>
+                  )}
                 </div>
+                {draft.keyDecryptionFailed && <p className="mt-2 rounded border border-amber-200 bg-amber-50 px-2 py-1.5 text-xs text-amber-800">{t('settings.llm.keyDecryptionFailed')}</p>}
+                {providers?.find((provider) => provider.id === draft.id)?.storageEncrypted === false && (
+                  <p className="mt-2 rounded border border-amber-200 bg-amber-50 px-2 py-1.5 text-xs text-amber-800">{t('settings.llm.storageUnencrypted')}</p>
+                )}
               </div>
 
               <div>
@@ -384,7 +440,7 @@ function LlmProviderSection(): React.JSX.Element {
                 </button>
                 <button
                   onClick={() => void testProvider()}
-                  disabled={testing || !draft.apiKey}
+                  disabled={testing || (!draft.apiKey && !providers?.find((provider) => provider.id === draft.id)?.hasApiKey)}
                   className="rounded border border-zinc-300 px-4 py-2 text-sm text-zinc-700 hover:bg-zinc-100 disabled:opacity-50"
                 >
                   {testing ? t('settings.llm.testing') : t('settings.llm.testConnection')}
@@ -486,6 +542,7 @@ function EdaDetectSection(): React.JSX.Element {
   const [tools, setTools] = useState<ToolDetection[] | null>(null)
   const [detecting, setDetecting] = useState(false)
   const [detectError, setDetectError] = useState('')
+  const confirm = useConfirmDialog()
   const [installing, setInstalling] = useState<string | null>(null)
   const [installMessage, setInstallMessage] = useState('')
   const [installMissingSummary, setInstallMissingSummary] = useState<InstallMissingSummary | null>(null)
@@ -550,7 +607,7 @@ function EdaDetectSection(): React.JSX.Element {
       : id === 'verible'
         ? t('settings.eda.confirmVerible')
         : t('settings.eda.confirmOssCad')
-    if (!window.confirm(prompt)) return
+    if (!await confirm(prompt)) return
     setInstalling(id)
     setInstallMissingSummary(null)
     setInstallMessage(
@@ -570,7 +627,7 @@ function EdaDetectSection(): React.JSX.Element {
   }
 
   const installMissing = async (): Promise<void> => {
-    if (!window.confirm(t('settings.eda.confirmInstallMissing'))) return
+    if (!await confirm(t('settings.eda.confirmInstallMissing'))) return
     setInstalling('install-missing')
     setInstallMissingSummary(null)
     setInstallMessage(t('settings.eda.installingMissing'))
@@ -672,7 +729,7 @@ function EdaDetectSection(): React.JSX.Element {
           <strong className="text-zinc-700">{t('settings.eda.installMissingResult')}</strong>
           {installMissingSummary.installed.length > 0 && (
             <p className="mt-1 text-emerald-700">
-              {t('settings.eda.installMissingInstalled', { items: installMissingSummary.installed.join('、') })}
+              {t('settings.eda.installMissingInstalled', { items: installMissingSummary.installed.join(t('common.listSeparator')) })}
             </p>
           )}
           {installMissingSummary.failed.map((item) => (

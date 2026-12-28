@@ -1,0 +1,271 @@
+/* 桌面宠物窗口样式：透明背景 + 轻量动画，不依赖 Tailwind / 主界面样式 */
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  font-family: 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: default;
+}
+
+.pet-stage {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding-bottom: 4px;
+  -webkit-app-region: no-drag;
+}
+
+/* ---------- 对话气泡 ---------- */
+.pet-bubble {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  z-index: 3;
+  width: max-content;
+  max-width: 154px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 94%);
+  color: #1e293b;
+  font-size: 12px;
+  line-height: 1.35;
+  text-align: center;
+  overflow-wrap: anywhere;
+  box-shadow: 0 4px 14px rgb(15 23 42 / 18%), 0 0 0 1px rgb(148 163 184 / 22%);
+  transform: translateX(-50%);
+  animation: pet-bubble-in 0.24s cubic-bezier(0.34, 1.56, 0.64, 1);
+  pointer-events: none;
+}
+
+.pet-bubble::after {
+  content: '';
+  position: absolute;
+  bottom: -4px;
+  left: 50%;
+  width: 9px;
+  height: 9px;
+  background: inherit;
+  border-radius: 2px;
+  transform: translateX(-50%) rotate(45deg);
+  box-shadow: 1px 1px 0 rgb(148 163 184 / 16%);
+}
+
+@media (prefers-color-scheme: dark) {
+  .pet-bubble {
+    background: rgb(30 41 59 / 95%);
+    color: #e2e8f0;
+    box-shadow: 0 4px 16px rgb(0 0 0 / 45%), 0 0 0 1px rgb(148 163 184 / 25%);
+  }
+}
+
+/* ---------- 宠物本体 ---------- */
+.pet-character {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 118px;
+  height: 126px;
+  cursor: grab;
+  touch-action: none;
+  outline: none;
+  filter: drop-shadow(0 0 5px rgb(255 255 255 / 42%)) drop-shadow(0 8px 12px rgb(15 23 42 / 28%));
+}
+
+.pet-character:focus-visible {
+  filter: drop-shadow(0 0 0.5rem rgb(96 165 250 / 80%));
+}
+
+.pet-character.is-dragging {
+  cursor: grabbing;
+}
+
+.pet-svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  transform-origin: 50% 92%;
+  animation: pet-bob 3.6s ease-in-out infinite;
+}
+
+.pet-character.is-dragging .pet-svg {
+  animation: none;
+  transform: rotate(-9deg) scale(0.95);
+}
+
+.pet-character.is-happy .pet-svg {
+  animation: pet-happy 0.6s ease;
+}
+
+.pet-logo {
+  pointer-events: none;
+}
+
+.pet-aura {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pet-aura-pulse 3.6s ease-in-out infinite;
+}
+
+.pet-lens-glint {
+  opacity: 0.45;
+  animation: pet-glint 4.8s ease-in-out infinite;
+}
+
+.pet-lens-expr {
+  filter: drop-shadow(0 1px 3px rgb(15 23 42 / 35%));
+}
+
+.pet-sparkle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pet-twinkle 2.8s ease-in-out infinite;
+}
+
+.pet-sparkle.delay-1 {
+  animation-delay: 0.9s;
+}
+
+.pet-sparkle.delay-2 {
+  animation-delay: 1.7s;
+}
+
+.pet-shadow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pet-shadow-breathe 3.6s ease-in-out infinite;
+}
+
+/* ---------- 爱心粒子 ---------- */
+.pet-heart {
+  position: absolute;
+  top: 44%;
+  left: 50%;
+  z-index: 4;
+  color: #f472b6;
+  font-size: 15px;
+  line-height: 1;
+  text-shadow: 0 1px 4px rgb(244 114 182 / 45%);
+  pointer-events: none;
+  animation: pet-heart-float 1s ease-out forwards;
+}
+
+/* ---------- 动画 ---------- */
+@keyframes pet-bob {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-1deg);
+  }
+  50% {
+    transform: translateY(-5px) rotate(1deg);
+  }
+}
+
+@keyframes pet-happy {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  30% {
+    transform: translateY(-10px) scale(1.08, 0.92);
+  }
+  55% {
+    transform: translateY(0) scale(0.94, 1.06);
+  }
+  75% {
+    transform: translateY(-4px) scale(1.03, 0.97);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes pet-aura-pulse {
+  0%,
+  100% {
+    transform: scale(0.96);
+    opacity: 0.75;
+  }
+  50% {
+    transform: scale(1.04);
+    opacity: 1;
+  }
+}
+
+@keyframes pet-glint {
+  0%,
+  78%,
+  100% {
+    opacity: 0.32;
+  }
+  88% {
+    opacity: 0.85;
+  }
+}
+
+@keyframes pet-twinkle {
+  0%,
+  100% {
+    transform: scale(0.75);
+    opacity: 0.25;
+  }
+  50% {
+    transform: scale(1.1);
+    opacity: 1;
+  }
+}
+
+@keyframes pet-shadow-breathe {
+  0%,
+  100% {
+    transform: scaleX(1);
+    opacity: 0.8;
+  }
+  50% {
+    transform: scaleX(0.86);
+    opacity: 0.55;
+  }
+}
+
+@keyframes pet-bubble-in {
+  0% {
+    opacity: 0;
+    transform: translateX(-50%) translateY(6px) scale(0.86);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+}
+
+@keyframes pet-heart-float {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 0) scale(0.6);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(calc(-50% + var(--dx, 0px) * 0.3), -10px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--dx, 0px)), -46px) scale(0.8);
+  }
+}

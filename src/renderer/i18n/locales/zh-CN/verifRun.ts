@@ -84,11 +84,7 @@ export const verifRun = {
     stopCriteriaLabel: '停止条件',
     evidenceCount: '证据 {count} 条',
     approve: '批准',
-    approveExecute: '批准并执行',
     reject: '否决',
-    approveHint: '按此提案派发执行，循环恢复推进',
-    rejectHint: '不执行该提案，循环暂停并等待你的进一步指示',
-    decideHint: '批准 = 按此提案执行下一步；否决 = 不执行，循环暂停待人处置',
     deciding: '提交中…',
     historyTitle: '决策历史（{count}）',
     outcome: {
@@ -101,6 +97,7 @@ export const verifRun = {
     /** 终态（已停止/已完成）的再启动入口：开新循环，预填上轮预算 */
     restart: '重新启动循环',
     pause: '暂停',
+    pausePending: '等待当前步骤完成',
     resume: '继续',
     stop: '停止',
     actionFailed: '操作失败：{error}',
@@ -174,7 +171,9 @@ export const verifRun = {
       /** 预算琥珀警示：预计够/不够（由 forecast.binding 裁决） */
       budgetEnough: '够',
       budgetShort: '不够',
-      budgetWarning: '{dimension}预算已用 {percent}%（{used}/{max}），预计{verdict}'
+      budgetWarning: '{dimension}预算已用 {percent}%（{used}/{max}），预计{verdict}',
+      budgetWarningNoForecast: '{dimension}预算已用 {percent}%（{used}/{max}），尚无速率预测',
+      budgetExceeded: '{dimension}预算已超限（{percent}%，{used}/{max}）'
     }
   },
   fix: {
@@ -197,7 +196,22 @@ export const verifRun = {
     auditChanged: '修改',
     auditCreated: '新增',
     auditDeleted: '删除',
+    auditWorkspaceChanged: '非 RTL 文件（修改/新增/删除）',
     blockedAttempts: '写保护拦截 {count} 次',
+    kind: {
+      rtl: 'RTL 修改',
+      mixed: '含 RTL 修改（混合）',
+      'non-rtl': '非 RTL 修改',
+      none: '未改文件',
+      unknown: '类型未确认'
+    },
+    categories: {
+      verification: 'TB / 验证环境',
+      toolchain: '脚本 / 工具链',
+      documentation: '文档 / 规格',
+      constraints: '约束',
+      other: '其他工程文件'
+    },
     unknownReason: '修复后未重跑回归'
   },
   window: {

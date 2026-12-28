@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>MoonGlass ASIC Design Agent｜傻瓜式使用说明书</title>
-  <meta name="description" content="MoonGlass v1.3.5 中文新手指南：从配置模型、新建或导入项目，到规格、架构、RTL、AIGV 验证、质量检查和综合实现。">
+  <meta name="description" content="MoonGlass v1.5.0 Windows x64 中文新手指南：从安装启动、配置模型、绑定用户 EDA 环境、新建或导入项目，到分层契约规格、架构、RTL、AIGV 验证、质量检查和综合实现。">
   <link rel="canonical" href="https://moonglassagent.github.io/MoonGlass/">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="zh_CN">
@@ -22,7 +22,7 @@
   </style>
 </head>
 <body>
-<header><div class="inner"><h1>MoonGlass 傻瓜式使用说明书</h1><div class="subtitle">从第一次启动，到完成 ASIC IP 六阶段开发</div><span class="version">适用版本：MoonGlass v1.3.5 · Windows x64 ZIP 绿色版</span><p><a href="./index.en.html" lang="en" style="color:#e2e8f0">English quick start</a></p></div></header>
+<header><div class="inner"><h1>MoonGlass 傻瓜式使用说明书</h1><div class="subtitle">从第一次启动，到完成 ASIC IP 六阶段开发</div><span class="version">适用版本：MoonGlass v1.5.0 · Windows x64 ZIP 绿色版</span><p><a href="./index.en.html" lang="en" style="color:#e2e8f0">English quick start</a></p></div></header>
 <nav>
 <a href="#fast">5 分钟上手</a>
 <a href="#model">配置模型</a>
@@ -41,8 +41,8 @@
   <div class="lead"><b>一句话理解 MoonGlass：</b>你告诉 Agent 要做什么，MoonGlass 负责把规格、架构、RTL、验证、质量检查和综合结果组织在同一个项目里，并保留每一步的过程与证据。</div>
   <div class="do"><b>开放研究与社区讨论：</b>阅读<a href="学术讨论稿.html">《从代码生成到工程签核：面向 ASIC IP 开发的证据驱动型人机协同 Agent 工作流》</a>，了解 MoonGlass 开发中发现的问题、当前方法、评价指标与开放研究议程。</div>
   <section id="fast"><h2>一、5 分钟上手</h2><div class="steps">
-    <div class="step"><b>1. 解压</b>完整解压绿色版 ZIP，不要直接在压缩包里运行。</div><div class="step"><b>2. 启动</b>双击 <code>MoonGlass.exe</code> 或 <code>Start-MoonGlass.bat</code>。</div><div class="step"><b>3. 配模型</b>进入“设置”，添加 Provider、API Key 和模型，点击测试。</div><div class="step"><b>4. 建项目</b>选择“新建项目”，填写名称并指定工程目录。</div><div class="step"><b>5. 说需求</b>在主会话输入 IP 目标、接口、性能、时钟复位和交付要求。</div><div class="step"><b>6. 推阶段</b>检查本阶段产物，点击推进；也可使用“一键托管”。</div>
-  </div><div class="stop"><b>最容易犯的错误：</b>只打开 ZIP、不完整解压；模型填完却没有点击“测试”；让 Agent 开发但没有提供时钟、复位、接口和验收标准。</div></section>
+    <div class="step"><b>1. 解压/安装</b>完整解压绿色版 ZIP，或运行 Setup 安装包完成安装。</div><div class="step"><b>2. 启动</b>双击 <code>MoonGlass.exe</code> 或 <code>start-moonglass.bat</code>。</div><div class="step"><b>3. 配模型与环境</b>进入“设置”，配置模型 Provider 并点击测试；如需使用商业 EDA 流程，可同时绑定用户 EDA 环境。</div><div class="step"><b>4. 建项目</b>选择“新建项目”，填写名称并指定工程目录。</div><div class="step"><b>5. 说需求</b>在主会话输入 IP 目标、接口、性能、时钟复位和交付要求，按分层契约确认规格。</div><div class="step"><b>6. 推阶段</b>检查本阶段产物与门禁证据，点击推进；也可使用“一键托管”。</div>
+  </div><div class="stop"><b>最容易犯的错误：</b>只打开 ZIP、不完整解压；模型填完却没有点击“测试”；忽视工具链/用户 EDA 环境自检；让 Agent 开发但没有提供时钟、复位、接口和验收标准。</div></section>
   <section id="model"><h2>二、第一次配置模型</h2><ol><li>点击左侧“设置”。</li><li>选择模型服务商，填写 API Key、Base URL（服务商要求时）和模型名称。</li><li>点击“测试连接”，看到成功提示后保存。</li><li>回到项目，在主会话右上角选择模型。平行会话可以选择另一个模型做交叉 Review。</li></ol><div class="warn"><b>提示“请配置模型服务”怎么办？</b>确认当前会话右上角已选模型，再回设置页执行一次“测试连接”。配置属于当前电脑，不会随绿色版 ZIP 带到另一台电脑。</div><div class="do"><b>安全原则：</b>不要把 API Key 写进项目文档、Prompt 或 Git 仓库。MoonGlass 发布包不预置用户 API Key。</div></section>
   <section id="project"><h2>三、新建项目或导入已有项目</h2><h3>新项目</h3><ol><li>项目页点击“新建项目”。</li><li>填写项目名称、Top 名称等基本信息。</li><li>选择工程目录。建议路径简短，避免中文、空格和特殊符号。</li><li>创建后进入 <b>REQ_SPEC 需求-规格定义</b>阶段。</li></ol><h3>已有项目</h3><ol><li>点击“导入项目”，选择原工程目录。</li><li>等待 MoonGlass 扫描文档、RTL、验证、QA 和综合证据。</li><li>查看建议恢复阶段和识别依据，确认后导入。</li><li>分析结果写入 <code>docs/01_project/import_assessment.md</code>，原文件树不会被强制改造。</li></ol><div class="warn">自动判断是建议，不是签核结论。导入后先核对阶段、Top、filelist、测试和综合证据。</div></section>
   <section id="workflow"><h2>四、六阶段怎么走</h2><div class="flow">REQ_SPEC 需求-规格定义 → ARCH 架构设计 → RTL RTL 开发
@@ -56,5 +56,5 @@ SYNTH 综合实现 ← QA 质量检查 ← VERIF 验证完备</div><table><thead
   <section id="faq"><h2>十、常见问题</h2><details open><summary>429 engine overloaded 是什么？</summary><p>模型服务商当前过载，不是项目损坏。稍后重试，或切换模型/Provider。</p></details><details><summary>点击会话或文件后很久才打开</summary><p>可能是 Agent 流式任务、超大文件或后台解析占用。先等待当前工具调用结束；必要时中止任务，再切换。</p></details><details><summary>GTKWave 提示已打开，但没有窗口</summary><p>先在 PowerShell 测试 <code>gtkwave 完整波形路径.fst</code>，再检查 FST 支持、PATH、文件和路径权限。</p></details><details><summary>工具包装了但仍显示未找到</summary><p>刷新或重新检测工具链，确认可执行文件在 PATH 中；部分工具安装后需重启 MoonGlass。</p></details><details><summary>导入项目阶段判断不准确</summary><p>查看 <code>import_assessment.md</code> 的证据，人工调整阶段，并补充报告、filelist 或目录映射。</p></details><details><summary>换电脑后模型配置不见了</summary><p>模型配置保存在本机，绿色版不包含 API Key。新电脑需要重新配置模型服务。</p></details></section>
   <section><h2>十一、交付前最小检查表</h2><ul><li>需求-规格矩阵能追到设计项、测试项和质量证据。</li><li>RTL 编译、Lint、仿真和回归结果可重复。</li><li>关键场景、异常场景、边界条件和覆盖率已检查。</li><li>黄色变更提醒已响应，遗留问题有豁免和责任人。</li><li>综合约束正确，面积/时序报告与目标一致。</li><li>第三方 IP、模型和工具许可证满足实际用途。</li></ul><figure><img src="images/about-license.png" alt="MoonGlass 授权与说明"><figcaption>软件内“关于”页面可查看授权、隐私和联系方式</figcaption></figure></section>
 </main>
-<footer><b>MoonGlass ASIC Design Agent</b><br>完整绿色版：<a href="https://github.com/MoonGlassAgent/MoonGlass/releases/tag/v1.3.5">GitHub Release v1.3.5</a><br>商务授权、定制开发与产品建议：<a href="mailto:moonglassagent@126.com">moonglassagent@126.com</a><br>MoonGlass 为 Source Available 软件，商业使用须取得书面授权。</footer>
+<footer><b>MoonGlass ASIC Design Agent</b><br>Windows x64 安装包 / 绿色版：<a href="https://github.com/MoonGlassAgent/MoonGlass/releases/tag/v1.5.0">GitHub Release v1.5.0</a><br>商务授权、定制开发与产品建议：<a href="mailto:moonglassagent@126.com">moonglassagent@126.com</a><br>MoonGlass 为 Source Available 软件，商业使用须取得书面授权。</footer>
 </body></html>

@@ -19,7 +19,7 @@ export const ipLibrary: IpLibraryMessages = {
   footnote: 'MoonGlass automatically skips build directories, identifies IP boundaries from metadata, source directories, and HDL files, and extracts protocols, interface roles, and component purposes. It never executes scripts inside the library or modifies source files.',
   errorNoPath: 'Select or enter an IP library directory first',
   importedTip: 'Imported {name}; indexed {count} IPs',
-  piAnalyzedTip: 'Pi finished semantic analysis of {name}; updated {count} IPs',
+  piAnalyzedTip: 'AI finished semantic analysis of {name}; updated {count} IPs',
   registered: {
     title: 'Registered IP Libraries',
     empty: 'No IP libraries registered yet'
@@ -69,7 +69,7 @@ export const ipLibrary: IpLibraryMessages = {
     empty: 'No IPs yet'
   },
   confidence: 'Confidence {percent}%',
-  piEnhanced: 'Pi enhanced',
+  piEnhanced: 'AI enhanced',
   presets: {
     busInterface: 'Bus Interface',
     storage: 'Storage',

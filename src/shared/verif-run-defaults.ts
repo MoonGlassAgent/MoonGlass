@@ -1,0 +1,4 @@
+export const DEFAULT_MAX_BEATS = 50
+export const DEFAULT_MAX_TOKENS = 5_000_000
+export const DEFAULT_MAX_WALL_MINUTES = 240
+export const DEFAULT_NO_PROGRESS_LIMIT = 3

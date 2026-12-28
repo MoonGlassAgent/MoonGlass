@@ -12,9 +12,25 @@ export const workspace = {
   currentPhase: '当前阶段：{phase} · {label}',
   startChange: '发起变更',
   generateDashboard: '项目状态看板',
+  flowBoard: '流程看板',
   generatingDashboard: '正在生成…',
   verificationPosture: '验证态势',
-  board: '流程看板',
+  designReview: {
+    action: '派发设计审查',
+    starting: '正在派发…',
+    dispatched: '已派发独立设计审查会话，审查结果将写入报告与发现清单',
+    failed: '设计审查派发失败：{error}',
+    accept: '分析审查意见并修改',
+    accepting: '正在分析并修改…',
+    accepted: '已触发原实现会话逐条分析审查意见，修复与复审进展请查看活动账本',
+    acceptFailed: '分析审查意见失败：{error}'
+  },
+  complexSubsystem: {
+    archAction: '复杂子系统架构拆解',
+    archTitle: '按微架构粒度出图出表，列出建议走独立会话的重型模块清单与共享 *_defs.vh 契约，并经用户决策确认',
+    rtlAction: '复杂子系统拆分实现',
+    rtlTitle: '先冻结共享 rtl/*_defs.vh 与顶层接口，再派发 rtl-module-worker 独立实现重型模块并执行联合验收'
+  },
 
   // 门禁检查结果区
   gate: {
@@ -23,6 +39,10 @@ export const workspace = {
     forcedNotice: '⚠️ 已强制推进，遗留问题以红色感叹号标注',
     passed: '✅ 门禁通过，可推进'
   },
+
+  saveCheckpoint: '保存快照',
+  checkpointSaved: '已保存工作区快照：{ref}',
+  checkpointFailed: '保存快照失败：{error}',
 
   // 一键托管对话框
   managedDialog: {
@@ -52,7 +72,38 @@ export const workspace = {
     sourcePhase: '影响起点',
     descriptionLabel: '变更或缺陷说明',
     descriptionPlaceholder: '说明现象、期望行为、涉及接口、复现条件或新增规格...',
+    guardHint: '提交后会自动暂停运行中的 VERIF 循环、保存可一键回滚的基线检查点，并按真实改动文件追踪受影响的模块与场景。',
     submit: '创建并进入处理'
+  },
+
+  // 变更事务推进条
+  changeBar: {
+    titleExplicit: '受控变更 {id}',
+    titleImplicit: '上游改动跟踪 {id}',
+    level: {
+      'L0-non-functional': 'L0 非功能',
+      'L1-local': 'L1 局部影响',
+      'L2-cross-phase': 'L2 跨阶段'
+    },
+    autoPausedVerif: '已自动暂停 VERIF 循环',
+    modulesSummary: '改动模块：{modules}',
+    scenariosSummary: '预计影响 {count} 个场景',
+    filesSummary: '已改动 {count} 个工程文件',
+    l0Hint: 'RTL 语义哈希未变（仅注释/空白等非功能改动），可直接免重跑关闭',
+    runTargetedRegression: '定向回归 ({count})',
+    respondNextPhase: '响应 {phase}',
+    verifyPhase: '核验 {phase}',
+    markNonFunctional: '非功能改动（免重跑）',
+    rollback: '回滚基线',
+    rollbackConfirm: '确认回滚到变更前基线检查点？\n当前尚未提交的改动将被还原，进行中的 Agent/VERIF 任务会先中止。',
+    rollbackDone: '已回滚到变更前基线并清理变更状态',
+    rollbackFailed: '回滚失败：{error}',
+    markedNonFunctional: '已标记为非功能改动，下游免重跑',
+    verifyPassed: '{phase} 门禁核验通过，变更步骤已闭环',
+    verifyBlocked: '{reason}',
+    viewCr: '变更单',
+    refresh: '重算影响面',
+    close: '关闭'
   },
 
   // 变更类型（日志文案用，与变更单文件内容的措辞保持一致）
@@ -144,7 +195,8 @@ export const workspace = {
     resetPurgeNote: '该阶段会话历史也将清除；不会自动重新开始，需由你在会话中输入或使用一键托管。\n',
     resetPurgeConfirm: '这是不可恢复的彻底清除。确认永久删除上述阶段产物？',
     fastTrack: '将跳过验证检查和 QA 质量检查，直接进入综合实现。\n\n该路径仅用于快速评估面积，综合结果不能视为功能验证、质量签核或发布依据。确认继续？',
-    completeProject: '确认综合实现已完成，并将项目标记为完成？'
+    completeProject: '确认综合实现已完成，并将项目标记为完成？',
+    completeGateBlocked: 'SYNTH 收口门禁未通过（{count} 项检查失败：{checks}）。\n\n点击“取消”可在阶段看板查看详细失败原因并一键让 Agent 修复；\n点击“确定”将带遗留项强制完成项目（未通过项会以红色感叹号保留记录）。'
   },
 
   // appendLog 输出到界面日志面板的消息
@@ -156,6 +208,10 @@ export const workspace = {
     fileOpenFailed: '文件打开失败：{path}：{error}',
     advanceFailed: '阶段推进失败: {error}',
     forceAdvanced: '⚠️ 用户确认在门禁未完全通过的情况下强制推进到 {phase}',
+    completeBlocked: '❌ SYNTH 收口门禁未通过（{count} 项失败），已在阶段看板展示明细',
+    forceCompleted: '⚠️ 用户确认在门禁未完全通过的情况下带遗留项完成项目',
+    projectCompleted: '✅ 综合阶段已收口，项目已完成',
+    completeFailed: '项目收口失败: {error}',
     rechecking: '🔄 重新运行门禁检查...',
     gateFailed: '❌ 门禁未通过',
     gateCheckDone: '✅ 门禁检查完成',
@@ -207,7 +263,11 @@ export const workspace = {
     changeCreated: '已创建{kind} {id}，进入 {phase}',
     synthesisStart: '⚙ 开始逻辑综合流程...',
     synthesisDone: '综合评估任务已完成',
-    synthesisSendFailed: '❌ 综合指令发送失败: {error}'
+    synthesisSendFailed: '❌ 综合指令发送失败: {error}',
+    complexArchStart: '开始复杂子系统架构拆解（重型模块清单与共享契约规划）...',
+    complexArchDone: '复杂子系统架构拆解指令已完成',
+    complexRtlStart: '开始复杂子系统 RTL 拆分实现（冻结共享头文件 + rtl-module-worker 派发）...',
+    complexRtlDone: '复杂子系统 RTL 拆分实现指令已完成'
   }
 }
 

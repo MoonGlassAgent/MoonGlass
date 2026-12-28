@@ -76,35 +76,35 @@ export function ModuleUtCard({ projectId, ut, onStart }: ModuleUtCardProps): Rea
   }
 
   const active = ut?.active ?? 0
-  return <section className="rounded border border-zinc-200 bg-white p-4">
+  return <section className="rounded-card border border-line bg-surface p-4 shadow-card">
     <div className="flex items-center gap-2">
-      <FlaskConical size={15} className="text-zinc-400" />
-      <h3 className="text-sm font-semibold">{t('verifRun.ut.title')}</h3>
-      {active > 0 && <span className="inline-flex items-center gap-1 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-700">
-        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-sky-500" />{t('verifRun.ut.activeBadge', { count: active })}
+      <FlaskConical size={15} className="text-muted" />
+      <h3 className="text-sm font-semibold text-fg">{t('verifRun.ut.title')}</h3>
+      {active > 0 && <span className="inline-flex items-center gap-1 rounded-md bg-info-soft px-1.5 py-0.5 text-[10px] font-semibold text-info">
+        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-info-indicator" />{t('verifRun.ut.activeBadge', { count: active })}
       </span>}
       <button
         type="button"
         onClick={openDialog}
-        className="ml-auto inline-flex items-center gap-1.5 rounded border border-zinc-300 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 hover:border-emerald-500 hover:text-emerald-700"
+        className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-line-strong bg-canvas px-2.5 py-1 text-xs font-medium text-fg-secondary hover:border-success-border hover:bg-success-soft hover:text-success"
       >
         <Play size={12} />{t('verifRun.ut.start')}
       </button>
     </div>
 
     {active > 0 ? (
-      <div className="mt-3 rounded border border-sky-200 bg-sky-50/60 px-3 py-2 text-xs text-sky-800">
+      <div className="mt-3 rounded-xl border border-info-border bg-info-soft px-3 py-2 text-xs text-info">
         {ut && ut.modules.length > 0
-          ? t('verifRun.ut.activeLine', { count: active, modules: ut.modules.join('、') })
+          ? t('verifRun.ut.activeLine', { count: active, modules: ut.modules.join(t('common.listSeparator')) })
           : t('verifRun.ut.activeNoNames', { count: active })}
       </div>
     ) : (
-      <p className="mt-3 text-xs text-zinc-500">{t('verifRun.ut.idleHint')}</p>
+      <p className="mt-3 text-xs text-muted">{t('verifRun.ut.idleHint')}</p>
     )}
 
     {dialogOpen && (
-      <div className="mt-3 rounded border border-zinc-300 bg-zinc-50/60 p-3">
-        <div className="text-xs font-medium text-zinc-700">{t('verifRun.ut.dialogTitle')}</div>
+      <div className="mt-3 rounded-xl border border-line-strong bg-subtle p-3">
+        <div className="text-xs font-medium text-fg-secondary">{t('verifRun.ut.dialogTitle')}</div>
         <div className="mt-2 flex items-center gap-2">
           <input
             autoFocus
@@ -113,7 +113,7 @@ export function ModuleUtCard({ projectId, ut, onStart }: ModuleUtCardProps): Rea
             onChange={(event) => { setModuleName(event.target.value); setError('') }}
             onKeyDown={(event) => { if (event.key === 'Enter') void submit(); if (event.key === 'Escape') setDialogOpen(false) }}
             placeholder={t('verifRun.ut.modulePlaceholder')}
-            className="min-w-0 flex-1 rounded border border-zinc-300 bg-white px-2.5 py-1.5 font-mono text-xs outline-none focus:border-blue-500"
+            className="min-w-0 flex-1 rounded-lg border border-line-strong bg-surface px-2.5 py-1.5 font-mono text-xs text-fg outline-none focus:border-accent"
           />
           <datalist id="module-ut-candidates">
             {candidates.map((name) => <option key={name} value={name} />)}
@@ -122,7 +122,7 @@ export function ModuleUtCard({ projectId, ut, onStart }: ModuleUtCardProps): Rea
             type="button"
             disabled={busy}
             onClick={() => void submit()}
-            className="shrink-0 rounded bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-500 disabled:opacity-50"
+            className="shrink-0 rounded-lg bg-success-solid px-3 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50"
           >
             {busy ? t('verifRun.ut.starting') : t('verifRun.ut.confirm')}
           </button>
@@ -130,12 +130,12 @@ export function ModuleUtCard({ projectId, ut, onStart }: ModuleUtCardProps): Rea
             type="button"
             disabled={busy}
             onClick={() => setDialogOpen(false)}
-            className="shrink-0 rounded border border-zinc-300 px-3 py-1.5 text-xs text-zinc-600 hover:bg-zinc-100 disabled:opacity-50"
+            className="shrink-0 rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-xs text-muted hover:bg-hover hover:text-fg disabled:opacity-50"
           >
             {t('common.cancel')}
           </button>
         </div>
-        {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
+        {error && <p className="mt-2 text-xs text-danger">{error}</p>}
       </div>
     )}
   </section>

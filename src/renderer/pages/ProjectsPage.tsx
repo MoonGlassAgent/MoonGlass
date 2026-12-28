@@ -4,16 +4,27 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Cpu, FolderOpen, Plus, ScanSearch } from 'lucide-react'
-import { PHASE_ORDER, type ChipProject, type LlmProviderConfig, type Phase, type ProjectImportAssessment, type ProjectSessionActivity, type SubsystemOverview } from '@shared/types'
-import type { ProjectModelPolicy } from '@shared/model-policy'
+import { PHASE_ORDER, type ChipProject, type LlmProviderView, type Phase, type ProjectImportAssessment, type ProjectSessionActivity, type UserEnvironmentCapability, type UserEnvironmentProfile } from '@shared/types'
+import { PROJECT_MODEL_ROLE_ORDER, type ModelSelection, type ProjectModelRole } from '@shared/model-policy'
 import { ProjectCard } from '../components/ProjectCard'
-import { ProjectModelPolicyEditor } from '../components/ProjectModelPolicyEditor'
+import { PhaseCapabilityPlanPanel } from '../components/PhaseCapabilityPlanPanel'
+import { useConfirmDialog } from '../components/ui'
 import { phaseLabel, useTranslation } from '../i18n'
 import { useAppStore } from '../store/appStore'
 import { useManagedStore } from '../store/managedStore'
 
 /** 项目卡片自定义顺序的 localStorage 键 */
 const PROJECT_ORDER_KEY = 'moonglass:project-order'
+const ENVIRONMENT_PHASE_GROUPS: ReadonlyArray<{ phase: Phase; capabilities: readonly UserEnvironmentCapability[] }> = [
+  { phase: 'RTL', capabilities: ['compile', 'lint'] },
+  { phase: 'VERIF', capabilities: ['compile', 'lint', 'simulate', 'coverage', 'formal'] },
+  { phase: 'QA', capabilities: ['lint', 'cdc'] },
+  { phase: 'SYNTH', capabilities: ['synthesize', 'sta'] }
+]
+
+function modelSelectionKey(selection: ModelSelection): string {
+  return `${selection.providerId}::${selection.modelId}`
+}
 
 /** 读取用户自定义卡片顺序；损坏时回退为空（按创建时间稳定排序） */
 function loadProjectOrder(): string[] {
@@ -29,7 +40,6 @@ export function ProjectsPage(): React.JSX.Element {
   const { t } = useTranslation()
   const { projects, refreshProjects } = useAppStore()
   const [creating, setCreating] = useState(false)
-  const [projectKind, setProjectKind] = useState<'ip' | 'integration'>('ip')
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [workspacePath, setWorkspacePath] = useState('')
@@ -46,10 +56,13 @@ export function ProjectsPage(): React.JSX.Element {
   const [editName, setEditName] = useState('')
   const [editDescription, setEditDescription] = useState('')
   const [editError, setEditError] = useState('')
-  const [editPolicy, setEditPolicy] = useState<ProjectModelPolicy>({ version: 1, unifiedModel: null, roles: {} })
-  const [llmProviders, setLlmProviders] = useState<LlmProviderConfig[]>([])
+  const [editProviders, setEditProviders] = useState<LlmProviderView[]>([])
+  const [editPolicy, setEditPolicy] = useState<Partial<Record<ProjectModelRole, string>>>({})
+  const [editPolicyLoaded, setEditPolicyLoaded] = useState(false)
+  const [editEnvironmentProfiles, setEditEnvironmentProfiles] = useState<UserEnvironmentProfile[]>([])
+  const [editPhaseCapabilities, setEditPhaseCapabilities] = useState<Partial<Record<Phase, Partial<Record<UserEnvironmentCapability, string>>>>>({})
+  const [editEnvironmentLoaded, setEditEnvironmentLoaded] = useState(false)
   const [sessionActivity, setSessionActivity] = useState<Record<string, ProjectSessionActivity>>({})
-  const [subsystemByProject, setSubsystemByProject] = useState<Record<string, SubsystemOverview | null>>({})
   const managedByProject = useManagedStore((state) => state.byProject)
   /** 用户自定义卡片顺序（localStorage 持久化）；未保存过的项目按创建时间稳定排序追加在后 */
   const [customOrder, setCustomOrder] = useState<string[]>(loadProjectOrder)
@@ -214,20 +227,6 @@ export function ProjectsPage(): React.JSX.Element {
     return () => { cancelled = true; window.clearInterval(timer) }
   }, [])
 
-  useEffect(() => {
-    let cancelled = false
-    const load = async (): Promise<void> => {
-      const entries = await Promise.all(projects.map(async (project) => [
-        project.id,
-        project.projectKind === 'integration' ? null : await window.moonglass.agent.getSubsystemOverview(project.id).catch(() => null)
-      ] as const))
-      if (!cancelled) setSubsystemByProject(Object.fromEntries(entries))
-    }
-    void load()
-    const timer = window.setInterval(() => void load(), 5_000)
-    return () => { cancelled = true; window.clearInterval(timer) }
-  }, [projects])
-
   const handleCreate = async (): Promise<void> => {
     if (!name.trim()) return
     setCreateError('')
@@ -237,7 +236,6 @@ export function ProjectsPage(): React.JSX.Element {
       await window.moonglass.project.create({
         name: name.trim(),
         description: description.trim() || undefined,
-        projectKind,
         workspacePath: workspacePath.trim() || undefined,
         initialPhase: currentAssessment?.isExistingProject ? initialPhase : undefined
       })
@@ -289,27 +287,62 @@ export function ProjectsPage(): React.JSX.Element {
     await refreshProjects()
   }
 
-  const beginEdit = (project: ChipProject): void => {
+  const beginEdit = async (project: ChipProject): Promise<void> => {
     setEditingProject(project)
     setEditName(project.name)
     setEditDescription(project.description ?? '')
     setEditError('')
-    void Promise.all([window.moonglass.project.getModelPolicy(project.id), window.moonglass.llm.list()])
-      .then(([policy, providers]) => {
-        setEditPolicy(policy)
-        setLlmProviders(providers.filter((provider) => provider.enabled && provider.apiKey.trim() && provider.models.length > 0))
-      })
-      .catch((error) => setEditError(error instanceof Error ? error.message : String(error)))
+    setEditPolicy({})
+    setEditPolicyLoaded(false)
+    setEditPhaseCapabilities({})
+    setEditEnvironmentLoaded(false)
+    try {
+      const [providers, policy, environmentProfiles, bindings] = await Promise.all([
+        window.moonglass.llm.list(),
+        window.moonglass.project.getModelPolicy(project.id),
+        window.moonglass.userEnvironment.list(),
+        window.moonglass.userEnvironment.bindings()
+      ])
+      setEditProviders(providers.filter((provider) => provider.enabled && provider.models.length > 0))
+      setEditPolicy(Object.fromEntries(PROJECT_MODEL_ROLE_ORDER.flatMap((role) => {
+        const selection = policy.assignments[role]
+        return selection ? [[role, modelSelectionKey(selection)]] : []
+      })))
+      setEditPolicyLoaded(true)
+      setEditEnvironmentProfiles(environmentProfiles)
+      setEditPhaseCapabilities(bindings.find((binding) => binding.projectId === project.id)?.phaseCapabilities ?? {})
+      setEditEnvironmentLoaded(true)
+    } catch (error) {
+      setEditError(error instanceof Error ? error.message : String(error))
+    }
   }
 
   const saveEdit = async (): Promise<void> => {
     if (!editingProject || !editName.trim()) return
     try {
-      await window.moonglass.project.update(editingProject.id, {
+      const assignments: Parameters<typeof window.moonglass.project.setModelPolicy>[1]['assignments'] = {}
+      if (editPolicyLoaded) {
+        for (const role of PROJECT_MODEL_ROLE_ORDER) {
+          const key = editPolicy[role]
+          if (!key) continue
+          const separator = key.indexOf('::')
+          if (separator <= 0) continue
+          assignments[role] = { providerId: key.slice(0, separator), modelId: key.slice(separator + 2) }
+        }
+      }
+      const saves: Promise<unknown>[] = [window.moonglass.project.update(editingProject.id, {
         name: editName.trim(),
         description: editDescription.trim() || undefined
-      })
-      await window.moonglass.project.saveModelPolicy(editingProject.id, editPolicy)
+      })]
+      if (editPolicyLoaded) saves.push(window.moonglass.project.setModelPolicy(editingProject.id, { version: 1, assignments }))
+      await Promise.all(saves)
+      if (editEnvironmentLoaded) {
+        for (const group of ENVIRONMENT_PHASE_GROUPS) {
+          for (const capability of group.capabilities) {
+            await window.moonglass.userEnvironment.bindPhaseCapability(editingProject.id, group.phase, capability, editPhaseCapabilities[group.phase]?.[capability] || undefined)
+          }
+        }
+      }
       setEditingProject(null)
       await refreshProjects()
     } catch (error) {
@@ -317,10 +350,11 @@ export function ProjectsPage(): React.JSX.Element {
     }
   }
 
+  const confirm = useConfirmDialog()
   const handleMigrate = async (project: (typeof projects)[number]): Promise<void> => {
     const destination = await window.moonglass.project.chooseDirectory()
     if (!destination) return
-    const confirmed = window.confirm(
+    const confirmed = await confirm(
       t('projects.migrateConfirm', { name: project.name, destination })
     )
     if (!confirmed) return
@@ -465,14 +499,67 @@ export function ProjectsPage(): React.JSX.Element {
 
       {editingProject && (
         <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/40 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setEditingProject(null) }}>
-          <section role="dialog" aria-modal="true" aria-labelledby="edit-project-title" className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-md border border-zinc-300 bg-white p-5 shadow-xl">
+          <section role="dialog" aria-modal="true" aria-labelledby="edit-project-title" className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-md border border-zinc-300 bg-white p-5 shadow-xl">
             <h2 id="edit-project-title" className="text-base font-semibold text-zinc-900">{t('projects.editTitle')}</h2>
             <label className="mt-4 block text-xs font-medium text-zinc-600">{t('projects.nameLabel')}</label>
             <input autoFocus value={editName} onChange={(event) => setEditName(event.target.value)} className="mt-1 w-full rounded border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500" />
             <label className="mt-3 block text-xs font-medium text-zinc-600">{t('projects.descriptionLabel')}</label>
-            <textarea value={editDescription} onChange={(event) => setEditDescription(event.target.value)} rows={5} placeholder={t('projects.editDescriptionPlaceholder')} className="mt-1 w-full resize-y rounded border border-zinc-300 bg-white px-3 py-2 text-sm leading-6 outline-none focus:border-blue-500" />
+            <textarea value={editDescription} onChange={(event) => setEditDescription(event.target.value)} rows={3} placeholder={t('projects.editDescriptionPlaceholder')} className="mt-1 w-full resize-y rounded border border-zinc-300 bg-white px-3 py-2 text-sm leading-6 outline-none focus:border-blue-500" />
             <p className="mt-2 text-xs text-zinc-500">{t('projects.editHint')}</p>
-            <ProjectModelPolicyEditor policy={editPolicy} providers={llmProviders} onChange={setEditPolicy} />
+            <div className="mt-5 border-t border-zinc-200 pt-4">
+              <h3 className="text-sm font-semibold text-zinc-900">{t('projects.environmentPolicy.title')}</h3>
+              <p className="mt-1 text-xs leading-5 text-zinc-500">{t('projects.environmentPolicy.description')}</p>
+              <p className="mt-2 text-[11px] text-zinc-400">{t('projects.environmentPolicy.noEnvironment')}</p>
+              {ENVIRONMENT_PHASE_GROUPS.map((group) => (
+                <fieldset key={group.phase} disabled={!editEnvironmentLoaded} className="mt-4 rounded border border-zinc-100 p-3">
+                  <legend className="px-1 text-xs font-medium text-zinc-700">{phaseLabel(group.phase)}</legend>
+                  <div className="grid gap-3 md:grid-cols-2">
+                    {group.capabilities.map((capability) => (
+                      <label key={capability} className="text-xs text-zinc-600">
+                        <span className="mb-1 block">{t(`settings.userEnvironment.capabilities.${capability}`)}</span>
+                        <select
+                          aria-label={t('projects.environmentPolicy.capabilityLabel', { phase: phaseLabel(group.phase), capability: t(`settings.userEnvironment.capabilities.${capability}`) })}
+                          value={editPhaseCapabilities[group.phase]?.[capability] ?? ''}
+                          onChange={(event) => setEditPhaseCapabilities((current) => ({
+                            ...current,
+                            [group.phase]: { ...current[group.phase], [capability]: event.target.value }
+                          }))}
+                          className="w-full rounded border border-zinc-300 bg-white px-2.5 py-2 text-xs text-zinc-800 outline-none focus:border-blue-500 disabled:bg-zinc-50"
+                        >
+                          <option value="">{t('projects.environmentPolicy.followDefault')}</option>
+                          {editEnvironmentProfiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name}</option>)}
+                        </select>
+                      </label>
+                    ))}
+                  </div>
+                  <PhaseCapabilityPlanPanel projectId={editingProject.id} phase={group.phase} refreshKey={JSON.stringify(editPhaseCapabilities)} variant="inline" />
+                </fieldset>
+              ))}
+            </div>
+            <div className="mt-5 border-t border-zinc-200 pt-4">
+              <h3 className="text-sm font-semibold text-zinc-900">{t('projects.modelPolicy.title')}</h3>
+              <p className="mt-1 text-xs leading-5 text-zinc-500">{t('projects.modelPolicy.description')}</p>
+              {([
+                { title: t('projects.modelPolicy.phaseGroup'), roles: PROJECT_MODEL_ROLE_ORDER.slice(0, 6) },
+                { title: t('projects.modelPolicy.subtaskGroup'), roles: PROJECT_MODEL_ROLE_ORDER.slice(6) }
+              ]).map((group) => <fieldset key={group.title} className="mt-4" disabled={!editPolicyLoaded} data-model-policy="true">
+                <legend className="text-xs font-medium text-zinc-700">{group.title}</legend>
+                <div className="mt-2 grid gap-3 md:grid-cols-2">
+                  {group.roles.map((role) => <label key={role} className="text-xs text-zinc-600">
+                    <span className="mb-1 block">{t(`projects.modelPolicy.roles.${role}`)}</span>
+                    <select
+                      aria-label={t(`projects.modelPolicy.roles.${role}`)}
+                      value={editPolicy[role] ?? ''}
+                      onChange={(event) => setEditPolicy((current) => ({ ...current, [role]: event.target.value }))}
+                      className="w-full rounded border border-zinc-300 bg-white px-2.5 py-2 text-xs text-zinc-800 outline-none focus:border-blue-500 disabled:bg-zinc-50"
+                    >
+                      <option value="">{t('projects.modelPolicy.followDefault')}</option>
+                      {editProviders.flatMap((provider) => provider.models.map((modelId) => <option key={`${provider.id}::${modelId}`} value={modelSelectionKey({ providerId: provider.id, modelId })}>{provider.name} / {modelId}</option>))}
+                    </select>
+                  </label>)}
+                </div>
+              </fieldset>)}
+            </div>
             {editError && <p className="mt-2 text-xs text-red-600">{editError}</p>}
             <div className="mt-5 flex justify-end gap-2">
               <button onClick={() => setEditingProject(null)} className="rounded border border-zinc-300 px-3 py-1.5 text-sm text-zinc-600 hover:bg-zinc-100">{t('common.cancel')}</button>
@@ -518,7 +605,6 @@ export function ProjectsPage(): React.JSX.Element {
                     project={p}
                     activity={sessionActivity[p.id]}
                     managed={managedByProject[p.id]}
-                    subsystem={subsystemByProject[p.id]}
                     onDelete={handleDelete}
                     onMigrate={migratingProjectId ? undefined : handleMigrate}
                     onEdit={beginEdit}

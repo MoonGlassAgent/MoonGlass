@@ -17,37 +17,258 @@ import type {
   ImageAttachment,
   IpLibraryImportInput,
   IpLibraryRecord,
-  LlmProviderConfig,
+  LlmProviderUpsertInput,
+  LlmProviderView,
+  MoonglassManagedEnvironmentInput,
+  NormalizedCapabilityEvidence,
   Phase,
+  PhaseStatus,
+  PhaseCapabilityPlan,
   PhaseAdvanceResult,
+  PostureView,
   ProjectMigrationResult,
   PhaseResetMode,
   PhaseResetPreview,
   PhaseResetResult,
+  ProjectCreateInput,
   ProjectSessionActivity,
+  ProjectCapabilityAdapterInput,
+  ProjectCapabilityAdapterStatus,
+  ProjectCapabilityEvidenceStatus,
+  ProjectEnvironmentBinding,
+  ProjectEnvironmentRole,
   PythonRunRequest,
   PythonRunResult,
   ToolDetection,
   ToolInstallJob,
   ToolInstallResult,
+  UserEnvironmentApprovalMode,
+  UserEnvironmentCapability,
+  UserEnvironmentEvidenceStatus,
+  UserEnvironmentProfile,
+  UserEnvironmentProfileInput,
+  UserEnvironmentRunRecord,
   VerifBatchLoopResult,
   VerifBatchRunResult,
   VerifRunLoopStartOptions,
   WaveformOpenResult
 } from './types/moonglass'
 import type { OpenProcessLibrary, ProcessLibraryRecord } from './types/moonglass'
+import type { AppBootstrapState } from './app'
+import type { WorkflowPackDefinition } from './workflow-pack'
+import type { AppearanceState } from './appearance'
+import type { ManagedRunEventPayload, ManagedRunSnapshot } from './managed-run'
+import type { LicenseStatus } from './license'
+import type { ChangeTransaction, ChangeTransactionEventPayload, ChangeTransactionStartInput } from './change-transaction'
+import type { WorkspaceCheckpoint } from './checkpoint'
 import type { DesignDatabase } from '@moonglass/design-browser-engine'
-import type { ProjectModelPolicy } from './model-policy'
-import type { ConfigureSubsystemModuleSourceInput, ModuleUnit, SubsystemDevelopmentRunResult, SubsystemContractChangeInput, SubsystemOverview, SubsystemSignoffResult, SubsystemPpaResult, IntegrationFlowResult } from './types/subsystem'
-import type { MixedModeVerifResult, ProgressiveModulePlan, ProgressiveModuleSessionKind, ProgressiveModuleUpsertInput, ProgressiveVerifMode } from './types/progressive-subsystem'
-import type { PiChatEventPayload, PiChatSessionSummary, PiChatStateSnapshot } from './pi-chat'
-import type { AttachIntegrationDependencyInput, ExportIntegrationPackInput, IntegrationOverview, IntegrationPack, IntegrationPpaResult, IntegrationSignoffResult, IntegrationSliceRunResult, RunIntegrationPpaInput, RunIntegrationSliceInput } from './types/federation'
+import type { ProjectActivitySummary } from './activity'
+import type { IntegrationServerConfigPatch, IntegrationServerInfo } from './integration'
+import type {
+  ExternalAgentAuditLogView,
+  ExternalAgentElevationRequest,
+  ExternalAgentGrantTtl,
+  ExternalAgentInterruptView,
+  ExternalAgentMessageView,
+  ExternalAgentOverviewState,
+  ExternalAgentPairingApproveInput,
+  ExternalAgentPairingRequest,
+  ExternalAgentPeerView,
+  ExternalAgentRoutingRule,
+  ExternalAgentScope,
+  ExternalAgentTaskView
+} from './external-agent'
+import type {
+  AppNotificationPayload,
+  NotificationEmitInput,
+  NotificationPreferences,
+  NotificationTarget
+} from './notification'
+import type {
+  UserEnvironmentAnalysisDraft,
+  UserEnvironmentAnalysisInput,
+  UserEnvironmentAnalysisJob
+} from './user-environment-analysis'
+import type {
+  PiChatEventPayload,
+  PiChatL3Mode,
+  PiChatRestartRequest,
+  PiChatSessionSummary,
+  PiChatStateSnapshot,
+  PiChatWorkbenchChangedPayload
+} from './pi-chat'
+import type { PetContextMenuLabels, PetState } from './pet'
+import type {
+  ExternalPluginRecord,
+  PluginPackageDirEntry,
+  PluginUiPresentEvent,
+  PluginUserConfigState
+} from './plugin-contract'
+
+export type BoardTaskStatus = 'success' | 'running' | 'needs-fix' | 'pending-human' | 'not-started'
+export type BoardTaskKind =
+  | 'batch'
+  | 'rtl-fix'
+  | 'design-review'
+  | 'module-ut'
+  | 'decision'
+  | 'run-loop'
+  | 'managed-step'
+  | 'task-session'
+  | 'gate-issue'
+  | 'change-notice'
+  | 'synthesis'
+export type BoardAttemptVerdict = 'success' | 'failed' | 'no-evidence' | 'circuit-broken' | 'error' | 'running'
+/** 流程置信度/证据分级 */
+export type BoardConfidenceLevel = 'evidence-closed' | 'with-risk' | 'blocked' | 'neutral'
+/** 能力路由来源：客户商业环境 / 内置开源回退 */
+export type BoardRouteSource = 'commercial' | 'builtin'
+
+export interface BoardTaskNavigation {
+  /** 工作区主标签页 */
+  tab?: 'chat' | 'verifrun'
+  /** 目标会话名（跳转工作区时自动切换） */
+  sessionName?: string
+  /** 可查看或打开的证据相对路径列表 */
+  evidencePaths?: string[]
+}
+
+export interface BoardTaskRelation {
+  /** 因果关联类型 */
+  relation: 'triggered-by' | 'fixes' | 'escalated-from' | 'decided-for'
+  /** 关联任务卡 ID */
+  targetTaskId: string
+  /** 简短可读标签 */
+  label: string
+}
+
+export interface BoardAttempt {
+  index: number
+  model: string
+  verdict: BoardAttemptVerdict
+  startedAt: string
+  settledAt?: string
+  note?: string
+  /** 本次尝试关联的证据路径 */
+  evidencePath?: string
+}
+
+export interface BoardTask {
+  id: string
+  kind: BoardTaskKind
+  title: string
+  phase: Phase
+  status: BoardTaskStatus
+  attempts: BoardAttempt[]
+  /** 卡片正面展示的一行结论/状态摘要 */
+  summary?: string
+  /** 置信度/证据分级 */
+  confidence?: BoardConfidenceLevel
+  /** 置信度或风险说明 */
+  confidenceNote?: string
+  /** 执行路由来源（商业 EDA / 内置回退） */
+  routeSource?: BoardRouteSource
+  /** 动作直达目标与证据文件 */
+  navigation?: BoardTaskNavigation
+  /** 因果关联链路 */
+  relations?: BoardTaskRelation[]
+}
+
+export interface BoardPhaseMetric {
+  label: string
+  value: string
+}
+
+export interface BoardPhaseSummary {
+  phase: Phase
+  status: PhaseStatus
+  isCurrent: boolean
+  /** 上游变更待响应标记 */
+  changePending: boolean
+  changeReason?: string
+  /** 门禁检查统计 */
+  gatePassed: number
+  gateTotal: number
+  gateFailedErrors: number
+  /** 阶段置信度分级与说明 */
+  confidence: BoardConfidenceLevel
+  confidenceNote?: string
+  /** 阶段核心产出指标 */
+  metrics: BoardPhaseMetric[]
+  tasks: BoardTask[]
+}
+
+export interface BoardOverviewSummary {
+  pendingHumanCount: number
+  runningCount: number
+  needsFixCount: number
+  successCount: number
+  managedRun?: {
+    running: boolean
+    outcome: string
+    currentPhase?: Phase
+    endPhase: Phase
+    startedAt: string
+    reportPath?: string
+  }
+  runLoopBudget?: {
+    state: string
+    wave: string | null
+    beats: number
+    maxBeats: number
+    tokensUsed: number
+    maxTokens: number
+    wallMinutesUsed: number
+    maxWallMinutes: number
+  }
+}
+
+export interface BoardModel {
+  phases: BoardPhaseSummary[]
+  overview: BoardOverviewSummary
+  updatedAt: string
+}
 
 export const IPC = {
   Ui: {
     SetColorMode: 'ui:set-color-mode',
-    SetHardwareAcceleration: 'ui:set-hardware-acceleration',
-    GetHardwareAccelerationDisabled: 'ui:get-hardware-acceleration-disabled'
+    AppearanceChanged: 'ui:appearance-changed',
+    LocaleChanged: 'ui:locale-changed'
+  },
+  App: {
+    BootstrapState: 'app:bootstrap-state',
+    BootstrapChanged: 'app:bootstrap-changed'
+  },
+  License: {
+    GetStatus: 'license:get-status',
+    Import: 'license:import',
+    ActivateOnline: 'license:activate-online',
+    Changed: 'license:changed'
+  },
+  System: {
+    ExportDiagnostics: 'system:export-diagnostics'
+  },
+  Checkpoint: {
+    Save: 'checkpoint:save',
+    List: 'checkpoint:list',
+    Diff: 'checkpoint:diff',
+    Restore: 'checkpoint:restore'
+  },
+  ManagedRun: {
+    Start: 'managed-run:start',
+    Stop: 'managed-run:stop',
+    Status: 'managed-run:status',
+    Event: 'managed-run:event'
+  },
+  ChangeTransaction: {
+    Get: 'change-transaction:get',
+    Start: 'change-transaction:start',
+    Refresh: 'change-transaction:refresh',
+    MarkNonFunctional: 'change-transaction:mark-non-functional',
+    VerifyStep: 'change-transaction:verify-step',
+    Rollback: 'change-transaction:rollback',
+    Close: 'change-transaction:close',
+    Event: 'change-transaction:event'
   },
   Project: {
     List: 'project:list',
@@ -58,12 +279,24 @@ export const IPC = {
     Update: 'project:update',
     Delete: 'project:delete',
     Migrate: 'project:migrate',
-    Dashboard: 'project:dashboard',
     GenerateDashboard: 'project:generate-dashboard',
+    DashboardSnapshot: 'project:dashboard-snapshot',
     GetModelPolicy: 'project:get-model-policy',
-    SaveModelPolicy: 'project:save-model-policy',
+    SetModelPolicy: 'project:set-model-policy',
     ReconcileArtifacts: 'project:reconcile-artifacts',
+    PromoteToSignoff: 'project:promote-to-signoff',
     Changed: 'project:changed'
+  },
+  Activity: {
+    Summary: 'activity:summary'
+  },
+  Board: {
+    GetModel: 'board:get-model'
+  },
+  Posture: {
+    View: 'posture:view',
+    Refresh: 'posture:refresh',
+    ApproveResidualRisk: 'posture:approve-residual-risk'
   },
   Phase: {
     Advance: 'phase:advance',
@@ -86,6 +319,60 @@ export const IPC = {
     OpenWaveform: 'eda:open-waveform',
     /** 用户侧环境自检（T6 env doctor）：主进程逐项执行最小端到端检查 */
     SelfCheck: 'eda:self-check'
+  },
+  UserEnvironment: {
+    List: 'user-environment:list',
+    Upsert: 'user-environment:upsert',
+    Scaffold: 'user-environment:scaffold',
+    Delete: 'user-environment:delete',
+    Run: 'user-environment:run',
+    Runs: 'user-environment:runs',
+    Evidence: 'user-environment:evidence',
+    Bindings: 'user-environment:bindings',
+    Bind: 'user-environment:bind',
+    BindWhole: 'user-environment:bind-whole',
+    BindPhase: 'user-environment:bind-phase',
+    BindPhaseCapability: 'user-environment:bind-phase-capability',
+    PhaseCapabilityPlan: 'user-environment:phase-capability-plan',
+    Adapter: 'user-environment:adapter',
+    SaveAdapter: 'user-environment:save-adapter',
+    ApproveAdapter: 'user-environment:approve-adapter',
+    RunCapability: 'user-environment:run-capability',
+    ProjectEvidence: 'user-environment:project-evidence',
+    StartAnalysis: 'user-environment:start-analysis',
+    GetAnalysis: 'user-environment:get-analysis',
+    AbortAnalysis: 'user-environment:abort-analysis',
+    ApplyAnalysis: 'user-environment:apply-analysis',
+    SetApprovalMode: 'user-environment:set-approval-mode'
+  },
+  Integration: {
+    Info: 'integration:info',
+    UpdateConfig: 'integration:update-config',
+    RotateToken: 'integration:rotate-token'
+  },
+  ExternalAgent: {
+    GetState: 'external-agent:get-state',
+    ApprovePairing: 'external-agent:approve-pairing',
+    RejectPairing: 'external-agent:reject-pairing',
+    ApproveElevation: 'external-agent:approve-elevation',
+    RejectElevation: 'external-agent:reject-elevation',
+    UpdateGrant: 'external-agent:update-grant',
+    PausePeer: 'external-agent:pause-peer',
+    ResumePeer: 'external-agent:resume-peer',
+    RevokePeer: 'external-agent:revoke-peer',
+    SetGlobalPaused: 'external-agent:set-global-paused',
+    ListTasks: 'external-agent:list-tasks',
+    ListInterrupts: 'external-agent:list-interrupts',
+    ResolveInterrupt: 'external-agent:resolve-interrupt',
+    ListMessages: 'external-agent:list-messages',
+    SendMessage: 'external-agent:send-message',
+    ListAuditLogs: 'external-agent:list-audit-logs',
+    UpsertRoutingRule: 'external-agent:upsert-routing-rule',
+    DeleteRoutingRule: 'external-agent:delete-routing-rule',
+    PairingRequested: 'external-agent:pairing-requested',
+    ElevationRequested: 'external-agent:elevation-requested',
+    StateChanged: 'external-agent:state-changed',
+    MessageReceived: 'external-agent:message-received'
   },
   Python: {
     Run: 'python:run'
@@ -118,6 +405,10 @@ export const IPC = {
     ListSessions: 'agent:list-sessions',
     SwitchSession: 'agent:switch-session',
     CloseSession: 'agent:close-session',
+    RequestDesignReview: 'agent:request-design-review',
+    AcceptDesignReview: 'agent:accept-design-review',
+    PauseDesignReviewLoop: 'agent:pause-design-review-loop',
+    ResumeDesignReviewLoop: 'agent:resume-design-review-loop',
     /** VERIF 批次编排（第 3 批）：单个批次 / 循环派发 */
     RunVerifBatch: 'agent:run-verif-batch',
     RunVerifBatches: 'agent:run-verif-batches',
@@ -131,51 +422,10 @@ export const IPC = {
     DecideVerifRunDecision: 'agent:decide-verif-run-decision',
     /** 模块级轻量 UT（MODULE-UT）：发起指定模块的独立 UT 会话；锁账本 verification/results/ut-sessions.json */
     StartModuleUt: 'agent:start-module-ut',
-    RunSubsystemModuleDevelopment: 'agent:run-subsystem-module-development',
-    GetSubsystemOverview: 'agent:get-subsystem-overview',
-    IntegrateSubsystemModule: 'agent:integrate-subsystem-module',
-    ApplySubsystemContractChange: 'agent:apply-subsystem-contract-change',
-    ResolveSubsystemContractChange: 'agent:resolve-subsystem-contract-change',
-    RunSubsystemSignoff: 'agent:run-subsystem-signoff',
-    RunSubsystemPpa: 'agent:run-subsystem-ppa',
-    ConfigureSubsystemModuleSource: 'agent:configure-subsystem-module-source',
-    OpenSubsystemModuleSession: 'agent:open-subsystem-module-session',
-    GetProgressiveModulePlan: 'agent:get-progressive-module-plan',
-    UpsertProgressiveModule: 'agent:upsert-progressive-module',
-    RemoveProgressiveModule: 'agent:remove-progressive-module',
-    LaunchProgressiveModuleSession: 'agent:launch-progressive-module-session',
-    ApplyMixedModeVerif: 'agent:apply-mixed-mode-verif',
-    DispatchDesignReview: 'agent:dispatch-design-review',
-    AcceptDesignReview: 'agent:accept-design-review',
-    PauseDesignReview: 'agent:pause-design-review',
-    ResumeDesignReview: 'agent:resume-design-review',
-    GetDesignReviewControl: 'agent:get-design-review-control'
-  },
-  Integration: {
-    ExportPack: 'integration:export-pack',
-    ExportExternalPack: 'integration:export-external-pack',
-    AttachDependency: 'integration:attach-dependency',
-    GetOverview: 'integration:get-overview',
-    RunSlice: 'integration:run-slice',
-    RunPpa: 'integration:run-ppa',
-    RunSignoff: 'integration:run-signoff'
-  },
-  PiChat: {
-    GetState: 'pi-chat:get-state',
-    CreateSession: 'pi-chat:create-session',
-    SelectSession: 'pi-chat:select-session',
-    RenameSession: 'pi-chat:rename-session',
-    SetCwd: 'pi-chat:set-cwd',
-    ChooseDirectory: 'pi-chat:choose-directory',
-    OpenDirectory: 'pi-chat:open-directory',
-    DeleteSession: 'pi-chat:delete-session',
-    GetMessages: 'pi-chat:get-messages',
-    GetStats: 'pi-chat:get-stats',
-    Prompt: 'pi-chat:prompt',
-    Abort: 'pi-chat:abort',
-    SetModel: 'pi-chat:set-model',
-    Compact: 'pi-chat:compact',
-    Event: 'pi-chat:event'
+    /** 主进程托管子 Agent：列举当前项目的子 Agent 实例（含运行中与已完成） */
+    ListSubagents: 'agent:list-subagents',
+    /** 主进程托管子 Agent：中止并关闭指定子 Agent */
+    StopSubagent: 'agent:stop-subagent'
   },
   Fs: {
     Tree: 'fs:tree',
@@ -190,12 +440,7 @@ export const IPC = {
     WatchVerification: 'fs:watch-verification',
     UnwatchVerification: 'fs:unwatch-verification',
     /** 主进程 → 渲染进程推送：verification/ 下 JSON 产物发生变化（send，非 invoke） */
-    VerificationChanged: 'verification:changed',
-    /** 订阅/退订工作区单文件监视（引用计数；监听父目录，兼容原子写 rename） */
-    WatchFile: 'fs:watch-file',
-    UnwatchFile: 'fs:unwatch-file',
-    /** 主进程 → 渲染进程推送：被监视的工作区文件发生变化（send，非 invoke） */
-    FileChanged: 'fs:file-changed'
+    VerificationChanged: 'verification:changed'
   },
   Coverage: {
     Detail: 'coverage:detail'
@@ -224,156 +469,203 @@ export const IPC = {
     GetCached: 'design-browser:get-cached',
     ReadSource: 'design-browser:read-source'
   },
-  Board: {
-    /** 流程看板归一模型（BOARD-AND-REVIEW-CLOSED-LOOP 片 B）：主进程读既有账本归一，只读视图 */
-    GetModel: 'board:get-model'
+  Notification: {
+    GetPreferences: 'notification:get-preferences',
+    UpdatePreferences: 'notification:update-preferences',
+    /** 渲染端上报通知事件（如一键托管结束），统一经主进程 NotificationService 分发 */
+    Emit: 'notification:emit',
+    /** 设置页测试通知（同时验证系统桌面通知与应用内弹窗） */
+    Test: 'notification:test',
+    /** 主进程 → 渲染进程：应用内弹窗通知（send，非 invoke） */
+    Event: 'notification:event',
+    /** 主进程 → 渲染进程：点击系统桌面通知后跳转到目标项目/页签/会话（send，非 invoke） */
+    Navigate: 'notification:navigate'
+  },
+  PiChat: {
+    GetState: 'pi-chat:get-state',
+    CreateSession: 'pi-chat:create-session',
+    SelectSession: 'pi-chat:select-session',
+    RenameSession: 'pi-chat:rename-session',
+    SetCwd: 'pi-chat:set-cwd',
+    ChooseDirectory: 'pi-chat:choose-directory',
+    OpenDirectory: 'pi-chat:open-directory',
+    DeleteSession: 'pi-chat:delete-session',
+    GetMessages: 'pi-chat:get-messages',
+    GetStats: 'pi-chat:get-stats',
+    Prompt: 'pi-chat:prompt',
+    Abort: 'pi-chat:abort',
+    SetModel: 'pi-chat:set-model',
+    Compact: 'pi-chat:compact',
+    SetFreeMode: 'pi-chat:set-free-mode',
+    SetL3: 'pi-chat:set-l3',
+    RespondRestart: 'pi-chat:respond-restart',
+    RespondControlAction: 'pi-chat:respond-control-action',
+    Event: 'pi-chat:event',
+    WorkbenchChanged: 'pi-chat:workbench-changed',
+    RestartRequested: 'pi-chat:restart-requested'
+  },
+  Pet: {
+    /** 读取桌面宠物开关状态 */
+    GetState: 'pet:get-state',
+    /** 开启或关闭桌面宠物（持久化并即时显隐） */
+    SetEnabled: 'pet:set-enabled',
+    /** 主进程 → 主窗口：桌面宠物开关状态变更（send，非 invoke） */
+    StateChanged: 'pet:state-changed',
+    /** 开始拖拽宠物窗口（主进程按全局光标位置移动窗口） */
+    BeginDrag: 'pet:begin-drag',
+    /** 结束拖拽并保存窗口位置 */
+    EndDrag: 'pet:end-drag',
+    /** 显示并聚焦 MoonGlass 主窗口 */
+    ShowMainWindow: 'pet:show-main-window',
+    /** 弹出宠物右键菜单（文案由渲染端 i18n 提供） */
+    ShowContextMenu: 'pet:show-context-menu',
+    /** 将宠物重置回主显示器右下角 */
+    ResetPosition: 'pet:reset-position',
+    /** 主进程 → 宠物窗口：让宠物说一句话（send，非 invoke） */
+    SayLine: 'pet:say-line'
+  },
+  Plugin: {
+    List: 'plugin:list',
+    GetConfig: 'plugin:get-config',
+    SetEnabled: 'plugin:set-enabled',
+    UpdateOrder: 'plugin:update-order',
+    UpdateSettings: 'plugin:update-settings',
+    SetStagePreset: 'plugin:set-stage-preset',
+    ListExternal: 'plugin:list-external',
+    ChooseInstallDir: 'plugin:choose-install-dir',
+    InstallFromDir: 'plugin:install-from-dir',
+    Uninstall: 'plugin:uninstall',
+    CallMcpTool: 'plugin:call-mcp-tool',
+    GetLogs: 'plugin:get-logs',
+    ListWorkflowPacks: 'plugin:list-workflow-packs',
+    /** 主进程 → 所有渲染窗口：外部插件安装、启停或运行状态变更（send，非 invoke） */
+    OnExternalChanged: 'plugin:external-changed',
+    /** 主进程 → 所有渲染窗口：插件用户配置已变更（send，非 invoke） */
+    OnChanged: 'plugin:changed',
+    /** 主进程 → 渲染窗口：Agent 请求只读呈现插件卡片/画布（send，非 invoke） */
+    OnUiPresent: 'plugin:ui-present'
   }
 } as const
-
-// ==================== 流程看板统一卡片模型（设计文档 BOARD-AND-REVIEW-CLOSED-LOOP §2） ====================
-// 类型集中定义在本契约文件（shared 侧唯一来源）：board-model.ts（主进程归一器）与
-// preload/renderer 共用同一份形状；数据全部来自既有账本，不新造数据管道。
-
-/** 看板任务类型：批次 / RTL 修复 / 设计审查 / 模块 UT / 决策提案 / 验证运行循环 */
-export type BoardTaskKind = 'batch' | 'rtl-fix' | 'design-review' | 'module-ut' | 'decision' | 'run-loop'
-
-/** 任务状态五类：成功 / 进行中 / 要求修改 / 待人 / 未开始 */
-export type BoardTaskStatus = 'success' | 'running' | 'needs-fix' | 'pending-human' | 'not-started'
-
-/** 尝试判定：success / failed / no-evidence / circuit-broken / error / running */
-export type BoardAttemptVerdict = 'success' | 'failed' | 'no-evidence' | 'circuit-broken' | 'error' | 'running'
-
-/** 单次尝试记录（每次派发一次新会话 = 一次 attempt） */
-export interface BoardAttempt {
-  /** 第几次尝试（从 1 起，按派发时间升序） */
-  index: number
-  /** provider/model（取账本登记的会话实际用模；账本未登记留空串） */
-  model: string
-  verdict: BoardAttemptVerdict
-  /** 派发时刻（ISO；账本未登记留空串） */
-  startedAt: string
-  /** 结算时刻（未结算缺省） */
-  settledAt?: string
-  /** 一句话判定理由（FAIL 指纹/no-evidence 原因等） */
-  note?: string
-  /** 实际执行会话与证据引用（账本未登记时缺省） */
-  sessionName?: string
-  evidenceRefs?: string[]
-  scenarioIds?: string[]
-  /** 修复修改类型：RTL / 非 RTL / 混合 / 无文件变化 */
-  changeKind?: 'rtl' | 'non-rtl' | 'mixed' | 'none'
-}
-
-/** 看板任务卡（稳定 id：batch-N / RC-* / DEC-* / review-<type>-<round> / ut-<module> / run-loop） */
-export interface BoardTask {
-  id: string
-  kind: BoardTaskKind
-  /** 任务一句话（场景标题/根因/审查类型/动作指令） */
-  title: string
-  phase: Phase
-  status: BoardTaskStatus
-  /** 每次派发一次新会话 = 一次 attempt（按时间升序） */
-  attempts: BoardAttempt[]
-}
-
-/** 看板阶段列（6 阶段固定顺序，空列保留） */
-export interface BoardPhaseColumn {
-  phase: Phase
-  tasks: BoardTask[]
-}
-
-/** 看板归一模型：buildBoardModel 产出，updatedAt 为各账本更新时间的最大值 */
-export interface BoardModel {
-  phases: BoardPhaseColumn[]
-  updatedAt: string
-}
-
-export type DesignReviewType = 'arch-consistency' | 'rtl-semantic'
-export type DesignReviewControlStatus = 'idle' | 'running' | 'pausing' | 'paused'
-
-/** ARCH/RTL Review–Fix 的持久化控制状态；恢复只使用 sourceSessionFile 对应的原实现会话。 */
-export interface DesignReviewControlState {
-  type: DesignReviewType
-  status: DesignReviewControlStatus
-  stage: 'review' | 'fix'
-  round: number
-  scope: string
-  sourceSessionFile: string
-  sourceSessionName: string
-  sourceModel: { providerId: string; modelId: string } | null
-  updatedAt: string
-  message?: string
-}
-
-export interface ProjectDashboardOverview {
-  generatedAt: string
-  project: {
-    id: string
-    name: string
-    description: string
-    workspaceDir: string
-    currentPhase: Phase
-    completed: boolean
-    resolvedPhases: number
-    totalPhases: number
-  }
-  specs: Array<{ id: 'process' | 'frequency' | 'area' | 'power' | 'edaToolchain'; value: string }>
-  rtl: { fileCount: number; moduleCount: number; lineCount: number; moduleNames: string[] }
-  verification: {
-    resultCount: number
-    passedCount: number
-    failedCount: number
-    waveformCount: number
-    lineCoverage?: number
-    branchCoverage?: number
-    toggleCoverage?: number
-    functionalCoverage?: number
-    runs: Array<{ path: string; passed: boolean; tests: string; simulator: string }>
-  }
-  gates: Array<{
-    phase: Phase
-    status: string
-    reviewStatus: 'passed' | 'pending' | 'pending-review' | 'not-evaluated'
-    results: GateCheckResult[]
-    deliverables: string[]
-  }>
-  synthesis: { top: string; cells: string; area: string; delay: string; slack: string; report: string }
-  documents: { documentCount: number; reportCount: number; mainDocuments: string[]; reportFiles: string[] }
-  risks: { failedGateCount: number; changeNotices: string[]; skippedPhases: Phase[] }
-  conclusion: { ready: boolean; text: string }
-}
 
 /** preload 暴露给渲染进程的 API 形状 */
 export interface MoonGlassApi {
   ui: {
     setColorMode(mode: 'light' | 'dark' | 'system'): Promise<void>
-    /** 设置 GPU 兼容开关（禁用硬件加速；写入启动标记文件，重启应用后生效） */
-    setHardwareAcceleration(disabled: boolean): Promise<void>
-    /** 查询当前是否处于 GPU 兼容模式（标记文件存在与否） */
-    getHardwareAccelerationDisabled(): Promise<boolean>
+    reportAppearance(state: AppearanceState): Promise<void>
+    onLocaleChanged?(cb: (locale: 'zh-CN' | 'en') => void): () => void
+  }
+  app: {
+    getBootstrapState(): Promise<AppBootstrapState>
+    onBootstrapChanged(cb: (state: AppBootstrapState) => void): () => void
+  }
+  plugin: {
+    /** 扫描外部插件安装目录（Stage 1 仅返回目录元信息，不加载代码） */
+    list(): Promise<PluginPackageDirEntry[]>
+    getConfig(): Promise<PluginUserConfigState>
+    setEnabled(pluginId: string, enabled: boolean): Promise<PluginUserConfigState>
+    updateOrder(pluginIds: string[]): Promise<PluginUserConfigState>
+    updateSettings(pluginId: string, settings: Record<string, unknown>): Promise<PluginUserConfigState>
+    /** pluginIds 传 null 时清除该阶段的自定义预设 */
+    setStagePreset(phase: Phase, pluginIds: string[] | null): Promise<PluginUserConfigState>
+    onChanged(cb: (state: PluginUserConfigState) => void): () => void
+    onUiPresent(cb: (event: PluginUiPresentEvent) => void): () => void
+    listExternal(): Promise<ExternalPluginRecord[]>
+    chooseInstallDir(): Promise<string | null>
+    installFromDir(sourceDir: string): Promise<ExternalPluginRecord>
+    uninstall(pluginId: string): Promise<void>
+    callMcpTool(pluginId: string, toolName: string, args?: Record<string, unknown>): Promise<unknown>
+    getLogs(pluginId: string): Promise<string[]>
+    listWorkflowPacks(): Promise<WorkflowPackDefinition[]>
+    onExternalChanged(cb: (records: ExternalPluginRecord[]) => void): () => void
+  }
+  pet: {
+    /** 读取桌面宠物当前开关状态 */
+    getState(): Promise<PetState>
+    /** 开启或关闭桌面宠物 */
+    setEnabled(enabled: boolean): Promise<PetState>
+    /** 订阅桌面宠物开关状态变更，返回退订函数 */
+    onStateChanged(cb: (state: PetState) => void): () => void
+    /** 开始拖拽宠物窗口 */
+    beginDrag(): Promise<void>
+    /** 结束拖拽并保存位置 */
+    endDrag(): Promise<void>
+    /** 显示并聚焦 MoonGlass 主窗口 */
+    showMainWindow(): Promise<void>
+    /** 弹出宠物右键菜单，文案由渲染端 i18n 提供 */
+    showContextMenu(labels: PetContextMenuLabels): Promise<void>
+    /** 重置宠物到主显示器右下角 */
+    resetPosition(): Promise<void>
+    /** 订阅"说句话"指令，返回退订函数 */
+    onSayLine(cb: (line?: string) => void): () => void
+  }
+  license?: {
+    getStatus(): Promise<LicenseStatus>
+    importLicense(): Promise<LicenseStatus | null>
+    activateOnline(activationKey: string): Promise<LicenseStatus>
+    onChanged(cb: (status: LicenseStatus) => void): () => void
+  }
+  system: {
+    exportDiagnostics(projectId?: string): Promise<string | null>
+  }
+  checkpoint: {
+    save(projectId: string, tag?: string, options?: { initialize?: boolean }): Promise<WorkspaceCheckpoint>
+    list(projectId: string): Promise<WorkspaceCheckpoint[]>
+    diff(projectId: string, ref: string): Promise<string>
+    restore(projectId: string, ref: string): Promise<WorkspaceCheckpoint>
+  }
+  managedRun: {
+    start(projectId: string, endPhase: Phase): Promise<ManagedRunSnapshot>
+    stop(projectId: string): Promise<ManagedRunSnapshot | null>
+    status(projectId: string): Promise<ManagedRunSnapshot | null>
+    onEvent(cb: (payload: ManagedRunEventPayload) => void): () => void
+  }
+  changeTransaction: {
+    get(projectId: string): Promise<ChangeTransaction | null>
+    start(projectId: string, input: ChangeTransactionStartInput): Promise<ChangeTransaction>
+    refresh(projectId: string): Promise<ChangeTransaction | null>
+    markNonFunctional(projectId: string): Promise<ChangeTransaction | null>
+    verifyStep(projectId: string, phase: Phase, responseNote?: string): Promise<{ transaction: ChangeTransaction | null; verified: boolean; reason?: string }>
+    rollback(projectId: string): Promise<ChangeTransaction | null>
+    close(projectId: string): Promise<ChangeTransaction | null>
+    onEvent(cb: (payload: ChangeTransactionEventPayload) => void): () => void
   }
   project: {
     list(): Promise<ChipProject[]>
-    create(input: { name: string; description?: string; projectKind?: 'ip' | 'integration'; edaToolchain?: string; workspacePath?: string; initialPhase?: Phase }): Promise<ChipProject>
+    create(input: ProjectCreateInput): Promise<ChipProject>
     analyzeDirectory(path: string): Promise<import('./types/moonglass').ProjectImportAssessment>
     chooseDirectory(): Promise<string | null>
     get(id: string): Promise<ChipProject | null>
     update(id: string, patch: Partial<Pick<ChipProject, 'name' | 'description'>>): Promise<ChipProject | null>
     delete(id: string): Promise<boolean>
     migrate(id: string, destinationPath: string): Promise<ProjectMigrationResult>
-    dashboard(id: string): Promise<ProjectDashboardOverview>
-    getModelPolicy(id: string): Promise<ProjectModelPolicy>
-    saveModelPolicy(id: string, policy: ProjectModelPolicy): Promise<ProjectModelPolicy>
     generateDashboard(id: string): Promise<{ path: string; generatedAt: string; opened: boolean }>
+    /** 应用内项目状态看板：Overview 与活动账本同源快照，不打开外部浏览器 */
+    dashboardSnapshot(id: string): Promise<import('./project-dashboard').ProjectDashboardSnapshot>
+    /** 项目级角色模型首选；空 assignments 表示全部跟随统一模型 */
+    getModelPolicy(id: string): Promise<import('./model-policy').ProjectModelPolicy>
+    setModelPolicy(id: string, policy: import('./model-policy').ProjectModelPolicy): Promise<import('./model-policy').ProjectModelPolicy>
     /** 阶段产物漂移对账：返回记录已完成但产物已全部从磁盘消失的阶段清单 */
     reconcileArtifacts(projectId: string): Promise<ArtifactDriftEntry[]>
-    /** 项目记录变更推送（save 落库时触发，含工作区文件变更驱动的阶段对账）；返回退订函数 */
+    /** 一键将快速模式项目升格为正式交付/签核模式，增量审计并保留全部已有产物 */
+    promoteToSignoff(projectId: string): Promise<import('./types/moonglass').SignoffPromotionResult>
     onChanged(cb: (payload: { projectId: string }) => void): () => void
   }
+  activity: {
+    summary(projectId: string): Promise<ProjectActivitySummary>
+  }
+  board: {
+    /** 只读流程看板模型；渲染端不直接读取项目账本 */
+    getBoardModel(projectId: string): Promise<BoardModel>
+  }
+  posture: {
+    view(projectId: string): Promise<PostureView>
+    refresh(projectId: string): Promise<PostureView>
+    approveResidualRisk(projectId: string, input: { riskId: string; approver: string; rationale: string }): Promise<PostureView>
+  }
   phase: {
-    /** 推进阶段（先跑门禁检查，Error 级失败则阻断并返回未推进的原状态；
-     *  force=true 时复用已落库的门禁结果并强制推进，失败项保留为遗留问题） */
-    advance(projectId: string, to: Phase, options?: { force?: boolean }): Promise<PhaseAdvanceResult | null>
+    /** 推进阶段（默认 Error 级失败阻断；blockOnIssues=true 时任何未通过项均先阻断，
+     *  供手动操作确认；force=true 时复用已落库结果并带遗留问题推进） */
+    advance(projectId: string, to: Phase, options?: { force?: boolean; blockOnIssues?: boolean }): Promise<PhaseAdvanceResult | null>
     /** 双击阶段节点进入阶段，不删除或锁定后续阶段产物。 */
     enter(projectId: string, to: Phase): Promise<ChipProject | null>
     rollback(projectId: string, to: Phase): Promise<ChipProject | null>
@@ -383,8 +675,8 @@ export interface MoonGlassApi {
     acknowledgeChange(projectId: string, phase: Phase, responseNote?: string): Promise<ChipProject | null>
     /** 用户明确跳过 VERIF/QA，直接进入仅用于快速面积评估的综合阶段 */
     fastTrackSynthesis(projectId: string): Promise<ChipProject | null>
-    /** 完成最终综合阶段并将项目标记为完成 */
-    completeProject(projectId: string): Promise<ChipProject | null>
+    /** 完成最终综合阶段并将项目标记为完成（默认门禁未通过时阻断并返回明细；force=true 时带遗留项强制完成） */
+    completeProject(projectId: string, options?: { force?: boolean }): Promise<PhaseAdvanceResult | null>
     previewReset(projectId: string, phase: Phase, mode: PhaseResetMode): Promise<PhaseResetPreview>
     reset(projectId: string, phase: Phase, mode: PhaseResetMode, options?: { resetDownstream?: boolean }): Promise<PhaseResetResult>
   }
@@ -401,17 +693,75 @@ export interface MoonGlassApi {
     /** 用户侧环境自检（T6）：逐项执行最小端到端检查并返回 PASS/FAIL/跳过明细与修复指引 */
     runEnvironmentSelfCheck(): Promise<EnvSelfCheckReport>
   }
+  userEnvironment: {
+    list(): Promise<UserEnvironmentProfile[]>
+    upsert(input: UserEnvironmentProfileInput): Promise<UserEnvironmentProfile>
+    scaffold(input: MoonglassManagedEnvironmentInput): Promise<UserEnvironmentProfile>
+    delete(id: string): Promise<boolean>
+    run(id: string, capability: UserEnvironmentCapability): Promise<UserEnvironmentRunRecord>
+    runs(id: string, limit?: number): Promise<UserEnvironmentRunRecord[]>
+    evidence(id: string, capability: UserEnvironmentCapability): Promise<UserEnvironmentEvidenceStatus>
+    bindings(): Promise<ProjectEnvironmentBinding[]>
+    /** 不传 capability 时设置整角色默认画像；传入 capability 时仅覆盖该能力，null/空 profileId 表示该能力明确不绑定 */
+    bind(projectId: string, role: ProjectEnvironmentRole, profileId?: string, capability?: UserEnvironmentCapability): Promise<ProjectEnvironmentBinding>
+    /** 整角色绑定并清理该角色的按能力覆盖，供简化设置页使用 */
+    bindWhole(projectId: string, role: ProjectEnvironmentRole, profileId?: string): Promise<ProjectEnvironmentBinding>
+    /** 项目级阶段环境绑定；空 profileId 表示取消该阶段覆盖 */
+    bindPhase(projectId: string, phase: Phase, profileId?: string): Promise<ProjectEnvironmentBinding>
+    /** 阶段内按能力绑定环境；空 profileId 表示取消该能力覆盖 */
+    bindPhaseCapability(projectId: string, phase: Phase, capability: UserEnvironmentCapability, profileId?: string): Promise<ProjectEnvironmentBinding>
+    phaseCapabilityPlan(projectId: string, phase: Phase): Promise<PhaseCapabilityPlan>
+    adapter(projectId: string, capability: UserEnvironmentCapability, phase?: Phase): Promise<ProjectCapabilityAdapterStatus | null>
+    saveAdapter(projectId: string, profileId: string, input: ProjectCapabilityAdapterInput): Promise<ProjectCapabilityAdapterStatus>
+    approveAdapter(projectId: string, capability: UserEnvironmentCapability, expectedAdapterHash: string): Promise<ProjectCapabilityAdapterStatus>
+    runCapability(projectId: string, profileId: string, phase: Phase, capability: UserEnvironmentCapability): Promise<NormalizedCapabilityEvidence>
+    projectEvidence(projectId: string, phase: Phase, capability: UserEnvironmentCapability): Promise<ProjectCapabilityEvidenceStatus>
+    startAnalysis(input: UserEnvironmentAnalysisInput): Promise<UserEnvironmentAnalysisJob>
+    getAnalysis(id: string): Promise<UserEnvironmentAnalysisJob>
+    abortAnalysis(id: string): Promise<UserEnvironmentAnalysisJob>
+    applyAnalysis(input: { profileId?: string; draft: UserEnvironmentAnalysisDraft }): Promise<UserEnvironmentProfile>
+    setApprovalMode(profileId: string, approvalMode: UserEnvironmentApprovalMode): Promise<UserEnvironmentProfile>
+  }
+  integration: {
+    info(): Promise<IntegrationServerInfo>
+    updateConfig(patch: IntegrationServerConfigPatch): Promise<IntegrationServerInfo>
+    rotateToken(): Promise<IntegrationServerInfo>
+  }
+  externalAgent: {
+    getState(): Promise<ExternalAgentOverviewState>
+    approvePairing(input: ExternalAgentPairingApproveInput): Promise<ExternalAgentPeerView>
+    rejectPairing(pairingId: string, reason?: string): Promise<void>
+    approveElevation(elevationId: string, mode: 'once' | 'grant'): Promise<void>
+    rejectElevation(elevationId: string, reason?: string): Promise<void>
+    updateGrant(peerId: string, input: { projectIds: string[]; scopes: ExternalAgentScope[]; ttl?: ExternalAgentGrantTtl }): Promise<ExternalAgentPeerView>
+    pausePeer(peerId: string): Promise<ExternalAgentPeerView>
+    resumePeer(peerId: string): Promise<ExternalAgentPeerView>
+    revokePeer(peerId: string): Promise<void>
+    setGlobalPaused(paused: boolean): Promise<boolean>
+    listTasks(projectId?: string, limit?: number): Promise<ExternalAgentTaskView[]>
+    listInterrupts(projectId?: string): Promise<ExternalAgentInterruptView[]>
+    resolveInterrupt(interruptId: string, input: { selectedOptionId?: string; comment?: string; editedPrompt?: string }): Promise<ExternalAgentInterruptView>
+    listMessages(projectId: string, limit?: number): Promise<ExternalAgentMessageView[]>
+    sendMessage(projectId: string, input: { peerId?: string; title: string; body: string; priority?: 'low' | 'normal' | 'high'; evidenceRefs?: string[] }): Promise<ExternalAgentMessageView>
+    listAuditLogs(filter?: { peerId?: string; projectId?: string; limit?: number }): Promise<ExternalAgentAuditLogView[]>
+    upsertRoutingRule(input: { id?: string; projectId: string; phase: Phase | 'ALL'; eventKind: 'all' | 'interrupt' | 'message' | 'task'; peerId: string; priority?: number; enabled?: boolean }): Promise<ExternalAgentRoutingRule>
+    deleteRoutingRule(ruleId: string): Promise<void>
+    onPairingRequested(cb: (req: ExternalAgentPairingRequest) => void): () => void
+    onElevationRequested(cb: (req: ExternalAgentElevationRequest) => void): () => void
+    onStateChanged(cb: () => void): () => void
+    onMessageReceived(cb: (msg: ExternalAgentMessageView) => void): () => void
+  }
   python: {
     run(req: PythonRunRequest): Promise<PythonRunResult>
   }
   llm: {
-    list(): Promise<LlmProviderConfig[]>
-    upsert(config: LlmProviderConfig): Promise<LlmProviderConfig>
+    list(): Promise<LlmProviderView[]>
+    upsert(config: LlmProviderUpsertInput): Promise<LlmProviderView>
     /** 预置 Provider 不可删除，返回 false */
     delete(id: string): Promise<boolean>
     /** 测试 Provider 的 API Key 是否可用（调用 /models 端点，不消耗 token） */
     /** 测试当前表单配置，不要求预先保存 */
-    test(config: LlmProviderConfig): Promise<import('./types/moonglass').LlmProviderTestResult>
+    test(config: LlmProviderUpsertInput): Promise<import('./types/moonglass').LlmProviderTestResult>
   }
   agent: {
     /** 确保项目的 Agent 会话就绪（惰性启动 pi 进程；阶段变化时重置会话） */
@@ -453,6 +803,14 @@ export interface MoonGlassApi {
     switchSession(projectId: string, sessionName: string): Promise<AgentSessionInfo>
     /** 关闭并删除平行会话；主会话不可关闭 */
     closeSession(projectId: string, sessionName: string): Promise<AgentSessionInfo>
+    /** 手动派发独立设计审查会话，按实际发现清单计算下一轮 */
+    requestDesignReview(projectId: string): Promise<void>
+    /** 逐条分析当前 pending major/minor 审查意见，修复有效问题、误报写 waived，保留无法确定项 */
+    acceptDesignReview(projectId: string): Promise<void>
+    /** 当前 Review/Fix 收尾后暂停 ARCH/RTL 自动迭代，不中断正在执行的会话 */
+    pauseDesignReviewLoop(projectId: string, phase: 'ARCH' | 'RTL'): Promise<void>
+    /** 从原实现会话继续处理 pendingMajor；进程已关闭时从原会话文件恢复 */
+    resumeDesignReviewLoop(projectId: string, phase: 'ARCH' | 'RTL'): Promise<void>
     /** VERIF 批次编排（第 3 批）：派发单个批次会话执行指定场景，返回证据绑定的完成判定 */
     runVerifBatch(projectId: string, scenarioIds: string[], options?: { batchIndex?: number }): Promise<VerifBatchRunResult>
     /** VERIF 批次编排（第 3 批）：循环“选择下一批 → 派发批次会话”直至队列耗尽或熔断 */
@@ -472,54 +830,12 @@ export interface MoonGlassApi {
     /** 模块级轻量 UT（MODULE-UT）：对 rtl/ 指定模块发起独立 UT 会话（probe 隔离，主循环互斥挂起）；
      *  同模块 UT 已在跑 / 模块不存在 / 非 VERIF 阶段 / 无可用 provider 时 reject */
     startModuleUt(projectId: string, moduleName: string): Promise<{ utId: string }>
-    /** 复杂子系统：按契约/Stub 就绪度并行派发模块开发，实际合入仍走串行基线队列 */
-    runSubsystemModuleDevelopment(projectId: string, options?: { moduleIds?: string[]; maxParallel?: number; detach?: boolean }): Promise<SubsystemDevelopmentRunResult>
-    getSubsystemOverview(projectId: string): Promise<SubsystemOverview | null>
-    integrateSubsystemModule(projectId: string, input: { moduleId: string; implVersion?: string; topRevision?: string; mode?: 'model' | 'real' }): Promise<IntegrationFlowResult>
-    applySubsystemContractChange(projectId: string, input: SubsystemContractChangeInput): Promise<{ baselineId: string; affectedModuleIds: string[]; affectedCheckIds: string[] }>
-    resolveSubsystemContractChange(projectId: string, input: { crId: string; baselineId: string }): Promise<IntegrationFlowResult>
-    runSubsystemSignoff(projectId: string): Promise<SubsystemSignoffResult>
-    runSubsystemPpa(projectId: string, input?: { moduleIds?: string[]; sdcFile?: string; targetLibrary?: string }): Promise<SubsystemPpaResult>
-    configureSubsystemModuleSource(projectId: string, input: ConfigureSubsystemModuleSourceInput): Promise<ModuleUnit>
-    openSubsystemModuleSession(projectId: string, moduleId: string): Promise<{ sessionName: string }>
-    getProgressiveModulePlan(projectId: string): Promise<ProgressiveModulePlan>
-    upsertProgressiveModule(projectId: string, input: ProgressiveModuleUpsertInput): Promise<ProgressiveModulePlan>
-    removeProgressiveModule(projectId: string, moduleId: string): Promise<ProgressiveModulePlan>
-    launchProgressiveModuleSession(projectId: string, moduleId: string, kind: ProgressiveModuleSessionKind): Promise<{ sessionName: string; prompt: string }>
-    applyMixedModeVerif(projectId: string, modes: Record<string, ProgressiveVerifMode>): Promise<MixedModeVerifResult>
-    dispatchDesignReview(projectId: string, type: DesignReviewType): Promise<DesignReviewControlState>
-    acceptDesignReview(projectId: string, type: DesignReviewType): Promise<DesignReviewControlState>
-    pauseDesignReview(projectId: string, type: DesignReviewType): Promise<DesignReviewControlState>
-    resumeDesignReview(projectId: string, type: DesignReviewType): Promise<DesignReviewControlState>
-    getDesignReviewControl(projectId: string, type: DesignReviewType): Promise<DesignReviewControlState>
+    /** 列举当前项目的主进程托管子 Agent（支持 UI 实时监控与点击窥视） */
+    listSubagents(projectId: string): Promise<import('./types/moonglass').SubagentRecord[]>
+    /** 中止并释放指定子 Agent */
+    stopSubagent(projectId: string, subagentId: string): Promise<boolean>
     /** 订阅流式事件，返回退订函数 */
     onEvent(cb: (payload: AgentEventPayload) => void): () => void
-  }
-  integration: {
-    exportPack(projectId: string, input?: ExportIntegrationPackInput): Promise<IntegrationPack>
-    exportExternalPack(sourcePath: string, input?: ExportIntegrationPackInput): Promise<IntegrationPack>
-    attachDependency(projectId: string, input: AttachIntegrationDependencyInput): Promise<IntegrationOverview>
-    getOverview(projectId: string): Promise<IntegrationOverview>
-    runSlice(projectId: string, input: RunIntegrationSliceInput): Promise<IntegrationSliceRunResult>
-    runPpa(projectId: string, input?: RunIntegrationPpaInput): Promise<IntegrationPpaResult>
-    runSignoff(projectId: string, input?: RunIntegrationPpaInput): Promise<IntegrationSignoffResult>
-  }
-  piChat: {
-    getState(): Promise<PiChatStateSnapshot>
-    createSession(input?: { title?: string; cwd?: string }): Promise<PiChatSessionSummary>
-    selectSession(sessionId: string): Promise<PiChatStateSnapshot>
-    renameSession(sessionId: string, title: string): Promise<PiChatSessionSummary>
-    setCwd(sessionId: string, cwd: string): Promise<PiChatSessionSummary>
-    chooseDirectory(): Promise<string | null>
-    openDirectory(cwd: string): Promise<boolean>
-    deleteSession(sessionId: string): Promise<PiChatStateSnapshot>
-    getMessages(sessionId: string): Promise<AgentUiMessage[]>
-    getStats(sessionId: string): Promise<AgentSessionStats | null>
-    prompt(sessionId: string, text: string, images?: ImageAttachment[]): Promise<void>
-    abort(sessionId: string): Promise<void>
-    setModel(sessionId: string, providerId: string, modelId: string): Promise<PiChatSessionSummary>
-    compact(sessionId: string): Promise<AgentSessionStats | null>
-    onEvent(cb: (payload: PiChatEventPayload) => void): () => void
   }
   fs: {
     /** 项目工作目录的文件树 */
@@ -546,15 +862,9 @@ export interface MoonGlassApi {
     unwatchVerification(projectId: string): Promise<void>
     /** 订阅 verification/ 变更推送，返回退订函数 */
     onVerificationChanged(cb: (payload: { projectId: string }) => void): () => void
-    /** 开始监视工作区内单个文件（幂等、引用计数）；文件变化时推送 FileChanged */
-    watchFile(projectId: string, relPath: string): Promise<void>
-    /** 退订单文件监视（引用计数归零才真正关闭 watcher） */
-    unwatchFile(projectId: string, relPath: string): Promise<void>
-    /** 订阅单文件变更推送，返回退订函数 */
-    onFileChanged(cb: (payload: { projectId: string; relPath: string }) => void): () => void
   }
   coverage: {
-    /** 读取 verification/results/<scenario>/ 下的 Verilator 覆盖率明细（优先缓存，回退解析 coverage.dat） */
+    /** 读取回归的 Verilator 或客户环境 URG 覆盖率明细 */
     detail(projectId: string, relResultDir: string): Promise<import('./types/moonglass').CoverageDetailResult | null>
   }
   processLibrary: {
@@ -586,9 +896,36 @@ export interface MoonGlassApi {
     getCached(projectId: string): Promise<{ database: DesignDatabase; rtlStale: boolean } | null>
     readSource(projectId: string, source: string): Promise<{ file: string; line: number; content: string }>
   }
-  board: {
-    /** 流程看板归一模型：阶段列 + 任务卡 + 尝试记录（只读视图，数据全部来自既有账本） */
-    getBoardModel(projectId: string): Promise<BoardModel>
+  notification: {
+    getPreferences(): Promise<NotificationPreferences>
+    updatePreferences(patch: Partial<NotificationPreferences>): Promise<NotificationPreferences>
+    emit(input: NotificationEmitInput): Promise<void>
+    test(): Promise<{ desktopSupported: boolean; desktopSent: boolean; inAppSent: boolean }>
+    onEvent(cb: (payload: AppNotificationPayload) => void): () => void
+    onNavigate(cb: (target: NotificationTarget) => void): () => void
+  }
+  piChat: {
+    getState(): Promise<PiChatStateSnapshot>
+    createSession(input?: { title?: string; cwd?: string }): Promise<PiChatSessionSummary>
+    selectSession(sessionId: string): Promise<PiChatStateSnapshot>
+    renameSession(sessionId: string, title: string): Promise<PiChatSessionSummary>
+    setCwd(sessionId: string, cwd: string): Promise<PiChatSessionSummary>
+    chooseDirectory(): Promise<string | null>
+    openDirectory(cwd: string): Promise<boolean>
+    deleteSession(sessionId: string): Promise<PiChatStateSnapshot>
+    getMessages(sessionId: string): Promise<AgentUiMessage[]>
+    getStats(sessionId: string): Promise<AgentSessionStats | null>
+    prompt(sessionId: string, text: string, images?: ImageAttachment[]): Promise<void>
+    abort(sessionId: string): Promise<void>
+    setModel(sessionId: string, providerId: string, modelId: string): Promise<PiChatSessionSummary>
+    compact(sessionId: string): Promise<AgentSessionStats | null>
+    setFreeMode(freeMode: boolean): Promise<PiChatStateSnapshot>
+    setL3(enabled: boolean, mode?: PiChatL3Mode): Promise<PiChatStateSnapshot>
+    respondRestart(id: string, approved: boolean): Promise<PiChatStateSnapshot>
+    respondControlAction(approvalId: string, approved: boolean): Promise<void>
+    onEvent(cb: (payload: PiChatEventPayload) => void): () => void
+    onWorkbenchChanged(cb: (payload: PiChatWorkbenchChangedPayload) => void): () => void
+    onRestartRequested(cb: (request: PiChatRestartRequest) => void): () => void
   }
 }
 

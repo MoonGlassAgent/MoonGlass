@@ -84,11 +84,7 @@ export const verifRun: Messages['verifRun'] = {
     stopCriteriaLabel: 'Stop criteria',
     evidenceCount: '{count} evidence refs',
     approve: 'Approve',
-    approveExecute: 'Approve & Execute',
     reject: 'Reject',
-    approveHint: 'Execute this proposal and resume the loop',
-    rejectHint: 'Do not execute; the loop pauses and waits for your guidance',
-    decideHint: 'Approve = run this proposal next; Reject = do not run it, loop pauses for your call',
     deciding: 'Submitting…',
     historyTitle: 'Decision history ({count})',
     outcome: {
@@ -101,6 +97,7 @@ export const verifRun: Messages['verifRun'] = {
     /** Re-entry from a terminal state (stopped/completed): start a new loop, prefilled with the previous budget */
     restart: 'Restart loop',
     pause: 'Pause',
+    pausePending: 'Pause after current step',
     resume: 'Resume',
     stop: 'Stop',
     actionFailed: 'Action failed: {error}',
@@ -174,7 +171,9 @@ export const verifRun: Messages['verifRun'] = {
       /** Amber budget warning: expected to hold / fall short (decided via forecast.binding) */
       budgetEnough: 'expected to hold',
       budgetShort: 'expected to fall short',
-      budgetWarning: '{dimension} budget {percent}% used ({used}/{max}), {verdict}'
+      budgetWarning: '{dimension} budget {percent}% used ({used}/{max}), {verdict}',
+      budgetWarningNoForecast: '{dimension} budget {percent}% used ({used}/{max}), no rate forecast yet',
+      budgetExceeded: '{dimension} budget exceeded ({percent}%, {used}/{max})'
     }
   },
   fix: {
@@ -197,7 +196,22 @@ export const verifRun: Messages['verifRun'] = {
     auditChanged: 'Modified',
     auditCreated: 'Created',
     auditDeleted: 'Deleted',
+    auditWorkspaceChanged: 'Non-RTL files (modified/created/deleted)',
     blockedAttempts: '{count} write-protect interceptions',
+    kind: {
+      rtl: 'RTL changes',
+      mixed: 'RTL + other changes',
+      'non-rtl': 'Non-RTL changes',
+      none: 'No file changes',
+      unknown: 'Type unconfirmed'
+    },
+    categories: {
+      verification: 'TB / verification environment',
+      toolchain: 'Scripts / toolchain',
+      documentation: 'Docs / specifications',
+      constraints: 'Constraints',
+      other: 'Other project files'
+    },
     unknownReason: 'Regression not re-run after fix'
   },
   window: {
