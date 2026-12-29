@@ -45,4 +45,4 @@ MoonGlass v0.9.7 是一次以验证证据真实性、RTL 静态质量和长时 A
 
 公开仓库提供产品 UI、国际化资源、共享类型、六阶段流程框架、用户文档和方法学资料。完整 Agent、EDA、RTL 解析和质量执行实现不在公开源码范围内；完整可用能力通过绿色版提供。详见 `PUBLIC-SOURCE-SCOPE.md`。
 
-MoonGlass 为 Source Available 软件。商业用途、私有部署和企业级 AIGV/EDA 集成请联系 `moonglassagent@126.com`。
+MoonGlass 为 Source Available 软件。商业用途、私有部署和企业级 AIGV/EDA 集成请联系 `haofeng.iee@gmail.com`。

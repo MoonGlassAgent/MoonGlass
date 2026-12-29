@@ -53,4 +53,4 @@ MoonGlass 通过需求/规格、Verification Intent、场景、Checker/Golden Mo
 
 MoonGlass 为 Source Available 软件。非商业使用遵循 PolyForm Noncommercial License 1.0.0；商业使用须取得书面授权。
 
-作者、商业合作、技术支持与产品建议：`moonglassagent@126.com`
+作者、商业合作、技术支持与产品建议：`haofeng.iee@gmail.com`

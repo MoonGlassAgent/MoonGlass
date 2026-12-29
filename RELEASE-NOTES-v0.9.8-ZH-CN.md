@@ -49,4 +49,4 @@ MoonGlass v0.9.8 聚焦验证态势的工程可读性和 QA 阶段的语义终�
 
 绿色版包含 MIC_NPU 演示工程，不包含用户模型配置、API Key 或会话数据。请完整解压后运行 `MoonGlass.exe`，不要直接在压缩包预览窗口中启动。
 
-MoonGlass 为 Source Available 软件。商业用途、私有部署和企业级 AIGV/EDA 集成请联系 `moonglassagent@126.com`。
+MoonGlass 为 Source Available 软件。商业用途、私有部署和企业级 AIGV/EDA 集成请联系 `haofeng.iee@gmail.com`。
