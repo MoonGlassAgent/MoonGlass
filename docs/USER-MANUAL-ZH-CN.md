@@ -2045,7 +2045,7 @@ MoonGlass 可自动串联活动，但不能替代这些角色之间的技术确�
 MoonGlass 源代码使用 PolyForm Noncommercial License 1.0.0；商业使用须提前取得书面授权。官方 Linux 二进制发行版提供首次启动起 45 天评估试用，到期后继续使用官方二进制须取得有效授权，二进制评估期不改变源代码许可。联系：
 
 ```text
-moonglassagent@126.com
+haofeng.iee@gmail.com
 ```
 
 同时遵守模型供应商、EDA 工具、第三方 IP、工艺库和开源组件各自的许可要求。

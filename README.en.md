@@ -69,4 +69,4 @@ User-provided designs and outputs remain owned by their respective rights holder
 
 ## Contact
 
-[GitHub Issues](https://github.com/MoonGlassAgent/MoonGlass/issues) for questions and reproducible problems; **moonglassagent@126.com** for commercial licensing, private deployment, EDA integration, and security reports. Do not include API keys, customer designs, or restricted IP in public issues.
+[GitHub Issues](https://github.com/MoonGlassAgent/MoonGlass/issues) for questions and reproducible problems; **haofeng.iee@gmail.com** for commercial licensing, private deployment, EDA integration, and security reports. Do not include API keys, customer designs, or restricted IP in public issues.

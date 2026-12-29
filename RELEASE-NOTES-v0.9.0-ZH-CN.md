@@ -62,4 +62,4 @@ MoonGlass v0.9.0 聚焦 ASIC Agent 的任务级协同、验证闭环和长时运
 
 MoonGlass 为 Source Available 软件，非商业使用遵循 PolyForm Noncommercial License 1.0.0；商业使用须取得书面授权。
 
-作者、商务合作、技术支持与产品建议：`moonglassagent@126.com`
+作者、商务合作、技术支持与产品建议：`haofeng.iee@gmail.com`

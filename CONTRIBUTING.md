@@ -4,4 +4,4 @@
 
 MoonGlass 采用 Source Available 与商业双授权模式。为确保项目能够持续提供商用授权，代码贡献在合并前可能需要贡献者签署 CLA，确认其有权贡献并授予项目维护者必要的再许可权。未完成 CLA 的 Pull Request 可以讨论和评审，但不保证合并。
 
-联系：`moonglassagent@126.com`
+联系：`haofeng.iee@gmail.com`

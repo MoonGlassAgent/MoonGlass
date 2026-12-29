@@ -148,7 +148,7 @@ MoonGlass ASIC Design Agent 由 **MoonGlassAgent** 发起和维护，面向 ASIC
 
 - GitHub：[@MoonGlassAgent](https://github.com/MoonGlassAgent)
 - 项目仓库：[MoonGlass](https://github.com/MoonGlassAgent/MoonGlass)
-- 联系邮箱：`moonglassagent@126.com`
+- 联系邮箱：`haofeng.iee@gmail.com`
 
 ## 商业合作与技术支持
 
@@ -162,6 +162,6 @@ MoonGlass ASIC Design Agent 由 **MoonGlassAgent** 发起和维护，面向 ASIC
 - 定制 Agent、模型服务和企业规则接入
 - 芯片项目技术培训、PoC 和工程咨询
 
-商业授权、定制开发、技术支持和合作咨询请联系：`moonglassagent@126.com`。
+商业授权、定制开发、技术支持和合作咨询请联系：`haofeng.iee@gmail.com`。
 
 安全问题请通过邮件单独联系，邮件中不要发送 API Key、客户机密、受限制的芯片设计数据或未公开的工艺资料。
