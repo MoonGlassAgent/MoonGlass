@@ -404,7 +404,7 @@ export function deriveVerificationActions(state: GuidanceState, tr: GuidanceTran
     // 缺陷 DEFECT-PACK-001#12：W1 覆盖口径 = PASSED + WAIVED（读 specMapping 条款状态；
     // synthesis 通道条款本就不在分母，保持一致）。差值全为已具名豁免条款时不再生成
     // 永不可消除的 P0 卡片，主行动顺延到 W2/W3 门禁与移交类提示。
-    const w1Waived = s.specMapping?.clauses?.filter((clause) => clause.status === 'WAIVED' && (clause.channel ?? 'simulation') !== 'synthesis').length ?? 0
+    const w1Waived = s.specMapping?.clauses?.filter((clause) => clause.status === 'WAIVED' && (clause.channel ?? 'simulation') !== 'synthesis' && clause.acceptancePhase !== 'SYNTH').length ?? 0
     const w1Covered = (w1?.specClauseCovered ?? 0) + w1Waived
     if (w1 && w1.status === 'in-progress' && (w1.specClauseTotal ?? 0) > w1Covered) {
       actions.push({
@@ -451,7 +451,7 @@ export function deriveVerificationActions(state: GuidanceState, tr: GuidanceTran
       title: tr('verification.actionTexts.clarifySpecTitle'),
       detail: tr('verification.actionTexts.clarifySpecDetail', { count: specUndefined.length, moduleHint }),
       count: specUndefined.length,
-      prompt: nextStepPrompt(tr('verification.actionTexts.clarifySpecTitle'), specUndefined.map((h) => h.scenarioId), `逐条关联需求、规格与 RTL 对象，澄清被阻场景的判定语义${moduleHint}；能从已批准文档裁决的直接更新追踪，涉及外部可见语义变化的发起用户决策，不要自行猜测。`)
+      prompt: nextStepPrompt(tr('verification.actionTexts.clarifySpecTitle'), specUndefined.map((h) => h.scenarioId), `逐条关联需求、规格与 RTL 对象，澄清被阻场景的判定语义${moduleHint}；能从已批准文档裁决的直接更新追踪，不要自行猜测。仅当核对已批准文档后仍存在外部可见行为二义性、且无唯一推荐解时，才提交结构化裁决；工艺/PPA/时序约束按 SYNTH 归属直接标注移交，不询问用户。`)
     })
   } else if (highSpecGaps.length > 0) {
     // 文档级规格缺口（TBD 待定稿），不阻断当前场景执行，优先级低于真实验证工作

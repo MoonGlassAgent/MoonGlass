@@ -15,6 +15,8 @@ interface ChatState {
   projectId: string | null
   sessionInfo: AgentSessionInfo | null
   messages: AgentUiMessage[]
+  /** 已加载到内存的消息历史所属 `${projectId}:${sessionName}` 键 */
+  messagesLoadedFor: string | null
   streaming: boolean
   aborting: boolean
   /** 当前流式累加目标消息 id（text-delta 追加到这条消息上） */
@@ -42,6 +44,7 @@ interface ChatState {
 let eventSubscribed = false
 let unsubscribeEvent: (() => void) | null = null
 let ensureSeq = 0
+let viewRequestSeq = 0
 const streamingEvents = createBatchedStreamingEventApplier('ui')
 const nextId = (): string => nextChatMessageId('ui')
 const trimMessages = trimChatMessages
@@ -59,17 +62,63 @@ const ensureAgentSession = (projectId: string): Promise<AgentSessionInfo> => {
   return task
 }
 
+const historyKey = (projectId: string, sessionName: string): string => `${projectId}:${sessionName}`
+/** 按 `${projectId}:${sessionName}` 单飞去重全量历史请求；并发 ensure/switchSession/session-changed 共享同一 Promise。 */
+const inFlightHistory = new Map<string, Promise<AgentUiMessage[]>>()
+const loadHistoryShared = (projectId: string, sessionName: string): Promise<AgentUiMessage[]> => {
+  const key = historyKey(projectId, sessionName)
+  const pending = inFlightHistory.get(key)
+  if (pending) return pending
+  const task = window.moonglass.agent.getMessages(projectId)
+  inFlightHistory.set(key, task)
+  const clear = (): void => {
+    if (inFlightHistory.get(key) === task) inFlightHistory.delete(key)
+  }
+  task.then(clear, clear)
+  return task
+}
+
+/** 快照与加载期间到达的实时消息合并：按 id 保留实时版本并追加新消息，避免空数组启发式丢历史。 */
+export function mergeHistorySnapshot(snapshot: AgentUiMessage[], live: AgentUiMessage[]): AgentUiMessage[] {
+  if (live.length === 0) return snapshot
+  const merged = [...snapshot]
+  const indexById = new Map(snapshot.map((message, index) => [message.id, index]))
+  for (const message of live) {
+    const index = indexById.get(message.id)
+    if (index !== undefined) merged[index] = message
+    else {
+      indexById.set(message.id, merged.length)
+      merged.push(message)
+    }
+  }
+  return merged
+}
+
 export const useChatStore = create<ChatState>((set, get) => {
   const syncSession = (info: AgentSessionInfo): void => {
+    const key = historyKey(info.projectId, info.sessionName)
+    const before = get()
+    if (before.projectId === info.projectId && before.sessionInfo?.sessionName === info.sessionName && before.messagesLoadedFor === key) {
+      set({ sessionInfo: info, streaming: info.isStreaming })
+      return
+    }
+    const requestSeq = ++viewRequestSeq
     streamingEvents.clear()
-    set({ sessionInfo: info, messages: [], streaming: info.isStreaming, aborting: false, streamTargetId: null })
-    void window.moonglass.agent.getMessages(info.projectId).then((messages) => {
+    const sessionChanged = before.projectId !== info.projectId || before.sessionInfo?.sessionName !== info.sessionName
+    set((state) => ({
+      sessionInfo: info,
+      messages: sessionChanged ? [] : state.messages,
+      streaming: info.isStreaming,
+      aborting: false,
+      streamTargetId: null,
+      messagesLoadedFor: null
+    }))
+    void loadHistoryShared(info.projectId, info.sessionName).then((messages) => {
       const current = get()
-      if (current.projectId !== info.projectId || current.sessionInfo?.sessionName !== info.sessionName) return
-      // 新任务可能在历史读取期间已收到主进程提示词或流式事件，不能用较早的快照覆盖。
-      set((state) => state.messages.length === 0 ? { messages } : {})
+      if (requestSeq !== viewRequestSeq || current.projectId !== info.projectId || current.sessionInfo?.sessionName !== info.sessionName) return
+      set((state) => ({ messages: mergeHistorySnapshot(messages, state.messages), messagesLoadedFor: key }))
     }).catch((error) => {
-      if (get().projectId === info.projectId && get().sessionInfo?.sessionName === info.sessionName) pushError(set, error)
+      if (requestSeq === viewRequestSeq && get().projectId === info.projectId && get().sessionInfo?.sessionName === info.sessionName) pushError(set, error)
     })
   }
 
@@ -111,9 +160,9 @@ export const useChatStore = create<ChatState>((set, get) => {
       sessionInfo = await ensureAgentSession(projectId)
       if (sessionInfo.isStreaming) throw new Error(t('chat.sessionBusy'))
       if (sessionInfo.providersReady && isCurrentProject(projectId)) {
-        const history = await window.moonglass.agent.getMessages(projectId)
+        const history = await loadHistoryShared(projectId, sessionInfo.sessionName)
         if (isCurrentProject(projectId)) {
-          set({ sessionInfo, messages: history, streaming: false, streamTargetId: null })
+          set({ sessionInfo, messages: history, streaming: false, streamTargetId: null, messagesLoadedFor: historyKey(projectId, sessionInfo.sessionName) })
         }
       }
     } else {
@@ -123,10 +172,10 @@ export const useChatStore = create<ChatState>((set, get) => {
       if (aligned.isStreaming) throw new Error(t('chat.sessionBusy'))
       if (aligned.sessionName !== sessionInfo.sessionName || aligned.phase !== sessionInfo.phase) {
         const history = aligned.providersReady && isCurrentProject(projectId)
-          ? await window.moonglass.agent.getMessages(projectId)
+          ? await loadHistoryShared(projectId, aligned.sessionName)
           : []
         if (isCurrentProject(projectId)) {
-          set({ sessionInfo: aligned, messages: history, streaming: false, streamTargetId: null })
+          set({ sessionInfo: aligned, messages: history, streaming: false, streamTargetId: null, messagesLoadedFor: historyKey(projectId, aligned.sessionName) })
         }
         sessionInfo = aligned
       }
@@ -148,55 +197,62 @@ export const useChatStore = create<ChatState>((set, get) => {
     projectId: null,
     sessionInfo: null,
     messages: [],
+    messagesLoadedFor: null,
     streaming: false,
     aborting: false,
     streamTargetId: null,
 
     ensure: async (projectId) => {
-      const requestSeq = ++ensureSeq
+      const requestSeq = ++viewRequestSeq
       if (!eventSubscribed) {
         unsubscribeEvent = window.moonglass.agent.onEvent(handleEvent)
         eventSubscribed = true
       }
       if (get().projectId !== projectId) {
         streamingEvents.clear()
-        set({ projectId, sessionInfo: null, messages: [], streaming: false, aborting: false, streamTargetId: null })
+        set({ projectId, sessionInfo: null, messages: [], messagesLoadedFor: null, streaming: false, aborting: false, streamTargetId: null })
       } else if (get().sessionInfo?.providersReady === false) {
-        // 配置刚变为可用时，立即移除旧的“未配置”提示；pi 启动期间展示加载状态。
         set({ sessionInfo: null })
       }
       let info: AgentSessionInfo
       try {
         info = await ensureAgentSession(projectId)
       } catch (err) {
-        if (requestSeq !== ensureSeq) return
-        // 会话启动失败（如 pi 进程异常）：以错误气泡展示原因
-        set({ projectId, sessionInfo: null, messages: [], streaming: false, streamTargetId: null })
+        if (requestSeq !== viewRequestSeq || get().projectId !== projectId) return
+        set({ projectId, sessionInfo: null, messages: [], messagesLoadedFor: null, streaming: false, streamTargetId: null })
         pushError(set, err)
         return
       }
-      // Provider 配置变化或阶段切换可能触发并发初始化；旧请求不得覆盖新状态。
-      if (requestSeq !== ensureSeq || get().projectId !== projectId) return
+      if (requestSeq !== viewRequestSeq || get().projectId !== projectId) return
       if (!info.providersReady) {
-        set({ projectId, sessionInfo: info, messages: [], streaming: false, streamTargetId: null })
+        set({ projectId, sessionInfo: info, messages: [], messagesLoadedFor: null, streaming: false, streamTargetId: null })
         return
       }
-      // 阶段切换后是新会话，历史以 pi 侧为准重新拉取
+      const key = historyKey(projectId, info.sessionName)
+      if (get().sessionInfo?.sessionName === info.sessionName && get().messagesLoadedFor === key) {
+        set({ sessionInfo: info, streaming: info.isStreaming })
+        return
+      }
+      if (get().sessionInfo?.sessionName !== info.sessionName) {
+        set({ sessionInfo: info, messages: [], messagesLoadedFor: null })
+      }
       let history: AgentUiMessage[] = []
       try {
-        history = await window.moonglass.agent.getMessages(projectId)
+        history = await loadHistoryShared(projectId, info.sessionName)
       } catch (err) {
-        if (requestSeq !== ensureSeq) return
+        if (requestSeq !== viewRequestSeq) return
         pushError(set, err)
+        return
       }
-      if (requestSeq !== ensureSeq || get().projectId !== projectId) return
-      set({
+      if (requestSeq !== viewRequestSeq || get().projectId !== projectId || get().sessionInfo?.sessionName !== info.sessionName) return
+      set((state) => ({
         projectId,
         sessionInfo: info,
-        messages: history,
+        messages: mergeHistorySnapshot(history, state.messages),
+        messagesLoadedFor: key,
         streaming: info.isStreaming,
         streamTargetId: null
-      })
+      }))
     },
 
     send: async (text, images, targetProjectId) => {
@@ -246,8 +302,8 @@ export const useChatStore = create<ChatState>((set, get) => {
       try {
         const info = await window.moonglass.agent.resetSession(projectId, name)
         if (!isCurrentProject(projectId)) return
-        const messages = await window.moonglass.agent.getMessages(projectId)
-        if (isCurrentProject(projectId)) set({ sessionInfo: info, messages, streaming: false, streamTargetId: null })
+        const messages = await loadHistoryShared(projectId, info.sessionName)
+        if (isCurrentProject(projectId)) set({ sessionInfo: info, messages, streaming: false, streamTargetId: null, messagesLoadedFor: historyKey(projectId, info.sessionName) })
       } catch (err) {
         if (isCurrentProject(projectId)) pushError(set, err)
         throw err
@@ -261,7 +317,7 @@ export const useChatStore = create<ChatState>((set, get) => {
       try {
         const info = await window.moonglass.agent.startTask(projectId, title ? { title } : undefined)
         // 任务会话零历史继承；旧会话若正在流式已 park 到后台，前台不再是流式状态
-        if (isCurrentProject(projectId)) set({ sessionInfo: info, messages: [], streaming: false, aborting: false, streamTargetId: null })
+        if (isCurrentProject(projectId)) set({ sessionInfo: info, messages: [], messagesLoadedFor: historyKey(projectId, info.sessionName), streaming: false, aborting: false, streamTargetId: null })
       } catch (err) {
         if (isCurrentProject(projectId)) pushError(set, err)
         throw err
@@ -282,7 +338,7 @@ export const useChatStore = create<ChatState>((set, get) => {
         await window.moonglass.agent.compactSession(projectId)
         const info = await window.moonglass.agent.startTask(projectId, title ? { title } : undefined)
         // 任务会话零历史继承；新会话成为前台
-        if (isCurrentProject(projectId)) set({ sessionInfo: info, messages: [], streaming: false, aborting: false, streamTargetId: null })
+        if (isCurrentProject(projectId)) set({ sessionInfo: info, messages: [], messagesLoadedFor: historyKey(projectId, info.sessionName), streaming: false, aborting: false, streamTargetId: null })
       } catch (err) {
         if (isCurrentProject(projectId)) pushError(set, err)
         throw err
@@ -295,8 +351,8 @@ export const useChatStore = create<ChatState>((set, get) => {
       try {
         const info = await window.moonglass.agent.compactSession(projectId)
         if (!isCurrentProject(projectId)) return
-        const messages = await window.moonglass.agent.getMessages(projectId)
-        if (isCurrentProject(projectId)) set({ sessionInfo: info, messages, streaming: false, streamTargetId: null })
+        const messages = await loadHistoryShared(projectId, info.sessionName)
+        if (isCurrentProject(projectId)) set({ sessionInfo: info, messages, streaming: false, streamTargetId: null, messagesLoadedFor: historyKey(projectId, info.sessionName) })
       } catch (err) {
         if (isCurrentProject(projectId)) pushError(set, err)
         throw err
@@ -309,7 +365,7 @@ export const useChatStore = create<ChatState>((set, get) => {
       if (isCurrentProject(projectId)) streamingEvents.clear()
       try {
         const info = await window.moonglass.agent.restartSessionFresh(projectId)
-        if (isCurrentProject(projectId)) set({ sessionInfo: info, messages: [], streaming: false, aborting: false, streamTargetId: null })
+        if (isCurrentProject(projectId)) set({ sessionInfo: info, messages: [], messagesLoadedFor: historyKey(projectId, info.sessionName), streaming: false, aborting: false, streamTargetId: null })
       } catch (err) {
         if (isCurrentProject(projectId)) pushError(set, err)
         throw err
@@ -320,18 +376,33 @@ export const useChatStore = create<ChatState>((set, get) => {
       if (targetProjectId && !isCurrentProject(targetProjectId)) return
       streamingEvents.clear()
       ++ensureSeq
-      set({ sessionInfo: null, messages: [], streaming: false, aborting: false, streamTargetId: null })
+      set({ sessionInfo: null, messages: [], messagesLoadedFor: null, streaming: false, aborting: false, streamTargetId: null })
     },
 
     switchSession: async (name, targetProjectId) => {
       const projectId = targetProjectId ?? get().projectId
       if (!projectId) return
-      if (isCurrentProject(projectId)) streamingEvents.clear()
       try {
         const info = await window.moonglass.agent.switchSession(projectId, name)
         if (!isCurrentProject(projectId)) return
-        const messages = await window.moonglass.agent.getMessages(projectId)
-        if (isCurrentProject(projectId)) set({ sessionInfo: info, messages, streaming: info.isStreaming, streamTargetId: null })
+        const key = historyKey(projectId, info.sessionName)
+        if (get().sessionInfo?.sessionName === info.sessionName && get().messagesLoadedFor === key) {
+          set({ sessionInfo: info, streaming: info.isStreaming, aborting: false })
+          return
+        }
+        const requestSeq = ++viewRequestSeq
+        streamingEvents.clear()
+        set((state) => ({
+          sessionInfo: info,
+          messages: state.sessionInfo?.sessionName === info.sessionName ? state.messages : [],
+          streaming: info.isStreaming,
+          aborting: false,
+          streamTargetId: null,
+          messagesLoadedFor: null
+        }))
+        const messages = await loadHistoryShared(projectId, info.sessionName)
+        if (requestSeq !== viewRequestSeq || !isCurrentProject(projectId) || get().sessionInfo?.sessionName !== info.sessionName) return
+        set((state) => ({ sessionInfo: info, messages: mergeHistorySnapshot(messages, state.messages), streaming: info.isStreaming, streamTargetId: null, messagesLoadedFor: key }))
       } catch (err) {
         if (isCurrentProject(projectId)) pushError(set, err)
         throw err
@@ -345,8 +416,8 @@ export const useChatStore = create<ChatState>((set, get) => {
       try {
         const info = await window.moonglass.agent.closeSession(projectId, name)
         if (!isCurrentProject(projectId)) return
-        const messages = await window.moonglass.agent.getMessages(projectId)
-        if (isCurrentProject(projectId)) set({ sessionInfo: info, messages, streaming: info.isStreaming, streamTargetId: null })
+        const messages = await loadHistoryShared(projectId, info.sessionName)
+        if (isCurrentProject(projectId)) set({ sessionInfo: info, messages, messagesLoadedFor: historyKey(projectId, info.sessionName), streaming: info.isStreaming, streamTargetId: null })
       } catch (err) {
         if (isCurrentProject(projectId)) pushError(set, err)
         throw err

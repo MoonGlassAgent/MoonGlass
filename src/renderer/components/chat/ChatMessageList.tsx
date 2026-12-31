@@ -5,7 +5,8 @@ import { ProposedDecisionCard, type VerifRunDecisionEntryView } from '.././verif
 import { MessageBubble, DecisionCard } from './ChatMessageBubble.tsx'
 import type { ChatPanelController } from './useChatPanelController.ts'
 export function ChatMessageList({ phase, loopDecisions, onLoopDecision, c }: { phase: Phase; loopDecisions?: VerifRunDecisionEntryView[]; onLoopDecision?: (decisionId: string, verdict: 'approved' | 'rejected') => Promise<void>; c: ChatPanelController }): React.JSX.Element {
-const { t, messages, streaming, historyLimit, setHistoryLimit, decisionDrafts, bottomRef, messagesScrollRef, isNearBottomRef, handleDecisionDraft, decisionResponses, pendingDecisions, pendingDecisionIds, visibleMessages, completedDraftCount, allDecisionsReady, scrollToPending, submitAllDecisions } = c
+const { t, messages, streaming, historyLimit, setHistoryLimit, decisionDrafts, bottomRef, messagesScrollRef, messagesContentRef, isNearBottomRef, handleDecisionDraft, decisionResponses, pendingDecisions, pendingDecisionIds, visibleMessages, completedDraftCount, allDecisionsReady, scrollToPending, submitAllDecisions, fillAllRecommendedDecisions, canFillRecommended } = c
+const lastAssistantIndex = (() => { for (let i = visibleMessages.length - 1; i >= 0; i--) if (visibleMessages[i]?.role === 'assistant') return i; return -1 })()
   return (
     <>
       {/* 消息列表 */}
@@ -17,6 +18,7 @@ const { t, messages, streaming, historyLimit, setHistoryLimit, decisionDrafts, b
           isNearBottomRef.current = element.scrollHeight - element.scrollTop - element.clientHeight <= 60
         }}
       >
+        <div ref={messagesContentRef}>
         {messages.length === 0 && !streaming && (
           <p className="mt-8 text-center text-sm text-zinc-400">
             {t('chat.emptyHint', { phase: phaseLabel(phase) })}
@@ -32,12 +34,12 @@ const { t, messages, streaming, historyLimit, setHistoryLimit, decisionDrafts, b
           </button>
         )}
         <div className="flex flex-col gap-3">
-          {visibleMessages.map((m) => (
+          {visibleMessages.map((m, index) => (
             <MessageBubble
               key={m.id}
               msg={m}
               decisionResponse={m.decisionRequest ? decisionResponses.get(m.decisionRequest.id) : undefined}
-              decisionDisabled={streaming}
+              decisionDisabled={m.role === 'tool' && Boolean(m.decisionRequest) ? streaming : false}
               onDecision={handleDecisionDraft}
               decisionDraft={m.decisionRequest ? decisionDrafts[m.decisionRequest.id] : undefined}
               decisionHoisted={m.decisionRequest ? pendingDecisionIds.has(m.decisionRequest.id) : false}
@@ -65,6 +67,16 @@ const { t, messages, streaming, historyLimit, setHistoryLimit, decisionDrafts, b
               />
             ))}
             <div className="flex items-center justify-end gap-3 border-t border-blue-200 pt-2">
+              {canFillRecommended && (
+                <button
+                  type="button"
+                  disabled={streaming}
+                  onClick={fillAllRecommendedDecisions}
+                  className="rounded border border-blue-300 bg-white px-3 py-2 text-xs font-medium text-blue-700 hover:bg-blue-50 disabled:opacity-40"
+                >
+                  {t('chat.fillAllRecommended')}
+                </button>
+              )}
               <button
                 type="button"
                 disabled={!allDecisionsReady || streaming}
@@ -89,6 +101,7 @@ const { t, messages, streaming, historyLimit, setHistoryLimit, decisionDrafts, b
           </div>
         )}
         <div ref={bottomRef} />
+        </div>
       </div>
     </>
   )

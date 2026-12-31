@@ -3,6 +3,7 @@ export interface AppBootstrapState {
   stage: string
   edaReady: boolean
   agentReady: boolean
+  serviceReady?: Record<string, boolean>
   host?: 'electron' | 'dsh'
   error?: string
 }

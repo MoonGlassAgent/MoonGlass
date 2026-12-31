@@ -5,7 +5,7 @@
  * 双击文件以选项卡打开内容。Agent 运行结束或手动刷新时重新扫描。
  */
 
-import { useCallback, useEffect, useState } from 'react'
+import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { Activity, ChevronDown, ChevronRight, FileCode2, Folder, FolderOpen, RefreshCw } from 'lucide-react'
 import type { FileTreeNode } from '@shared/types'
 import { useTranslation } from '../i18n'
@@ -16,6 +16,75 @@ interface FileTreeProps {
   onOpenFile: (relPath: string) => void
   /** 递增时触发重新扫描（父组件用于联动 Agent 运行结束等时机） */
   refreshTick?: number
+}
+
+/** 单层目录首次最多挂载的子项数，超出部分随滚动哨兵或点击按钮续批 */
+export const FILE_TREE_CHILD_BATCH = 100
+
+export function fileTreeBatchCount(total: number, limit: number): number {
+  return Math.min(total, Math.max(0, limit))
+}
+
+function sameFileTreeNode(a: FileTreeNode, b: FileTreeNode): boolean {
+  if (a === b) return true
+  if (a.path !== b.path || a.name !== b.name || a.type !== b.type) return false
+  const ac = a.children
+  const bc = b.children
+  if (ac === bc) return true
+  if (!ac || !bc || ac.length !== bc.length) return false
+  for (let i = 0; i < ac.length; i++) {
+    if (!sameFileTreeNode(ac[i], bc[i])) return false
+  }
+  return true
+}
+
+function TreeChildren({
+  nodes,
+  depth,
+  onOpenFile
+}: {
+  nodes: FileTreeNode[]
+  depth: number
+  onOpenFile: (relPath: string) => void
+}): React.JSX.Element {
+  const { t } = useTranslation()
+  const [limit, setLimit] = useState(FILE_TREE_CHILD_BATCH)
+  const sentinelRef = useRef<HTMLLIElement | null>(null)
+  const count = fileTreeBatchCount(nodes.length, limit)
+  const visible = nodes.slice(0, count)
+  const hasMore = count < nodes.length
+
+  useEffect(() => {
+    if (!hasMore || typeof IntersectionObserver === 'undefined') return
+    const target = sentinelRef.current
+    if (!target) return
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        setLimit((value) => value + FILE_TREE_CHILD_BATCH)
+      }
+    }, { rootMargin: '200px' })
+    observer.observe(target)
+    return () => observer.disconnect()
+  }, [hasMore])
+
+  return (
+    <ul className="space-y-0.5">
+      {visible.map((c) => (
+        <TreeNode key={c.path} node={c} depth={depth} onOpenFile={onOpenFile} />
+      ))}
+      {hasMore && (
+        <li ref={sentinelRef} className="py-0.5 pl-4">
+          <button
+            type="button"
+            onClick={() => setLimit((value) => value + FILE_TREE_CHILD_BATCH)}
+            className="rounded px-1 py-0.5 text-[11px] text-blue-600 hover:bg-zinc-100"
+          >
+            {t('common.loadMore', { count: nodes.length - count })}
+          </button>
+        </li>
+      )}
+    </ul>
+  )
 }
 
 export function FileTree({ projectId, onOpenFile, refreshTick = 0 }: FileTreeProps): React.JSX.Element {
@@ -67,7 +136,7 @@ export function FileTree({ projectId, onOpenFile, refreshTick = 0 }: FileTreePro
   )
 }
 
-function TreeNode({
+const TreeNode = memo(function TreeNode({
   node,
   depth,
   onOpenFile
@@ -101,11 +170,7 @@ function TreeNode({
           <span className="truncate">{node.name}</span>
         </button>
         {open && node.children && node.children.length > 0 && (
-          <ul className="space-y-0.5">
-            {node.children.map((c) => (
-              <TreeNode key={c.path} node={c} depth={depth + 1} onOpenFile={onOpenFile} />
-            ))}
-          </ul>
+          <TreeChildren nodes={node.children} depth={depth + 1} onOpenFile={onOpenFile} />
         )}
       </li>
     )
@@ -139,4 +204,6 @@ function TreeNode({
       </div>
     </li>
   )
-}
+}, (prev, next) =>
+  prev.depth === next.depth && prev.onOpenFile === next.onOpenFile && sameFileTreeNode(prev.node, next.node)
+)

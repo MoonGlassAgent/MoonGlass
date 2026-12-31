@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { PHASE_ORDER, type Phase } from '@shared/types'
 import type { ProjectActivitySummary, ProjectActivityType } from '@shared/activity'
 import { useTranslation, phaseLabel, type MessageKey } from '../i18n'
 import { BatchSessionPeek as SessionPeek } from './ChatPanel'
+import { usePluginPanelActive } from './shell/PluginPanelActiveContext'
 
 const ACTIVITY_KEYS: Record<ProjectActivityType, MessageKey> = {
   'review-started': 'activity.type.reviewStarted',
@@ -31,21 +32,34 @@ export function PhaseActivityPanel({ projectId, onOpenFile }: { projectId: strin
   const [controlBusy, setControlBusy] = useState<Phase | null>(null)
   const [controlError, setControlError] = useState('')
 
+  const isActive = usePluginPanelActive()
+  const wasActiveRef = useRef(isActive)
   const readSummary = useCallback(() => window.moonglass.activity.summary(projectId), [projectId])
-  useEffect(() => {
-    let active = true
-    const load = async (): Promise<void> => {
-      try {
-        const value = await readSummary()
-        if (active) setSummary(value)
-      } catch {
-        if (active) setSummary(null)
-      }
+  const loadSummary = useCallback(async (onValue: (value: ProjectActivitySummary | null) => void): Promise<void> => {
+    try {
+      onValue(await readSummary())
+    } catch {
+      onValue(null)
     }
-    void load()
-    const timer = window.setInterval(() => { void load() }, 2000)
-    return () => { active = false; window.clearInterval(timer) }
   }, [readSummary])
+  useEffect(() => {
+    let alive = true
+    void loadSummary((value) => { if (alive) setSummary(value) })
+    return () => { alive = false }
+  }, [loadSummary])
+  useEffect(() => {
+    if (!isActive) {
+      wasActiveRef.current = false
+      return
+    }
+    // 从隐藏保活恢复激活的瞬间立即补拉一次最新 summary
+    if (!wasActiveRef.current) {
+      void loadSummary(setSummary)
+    }
+    wasActiveRef.current = true
+    const timer = window.setInterval(() => { void loadSummary(setSummary) }, 2000)
+    return () => { window.clearInterval(timer) }
+  }, [isActive, loadSummary])
 
   const controlLoop = async (phase: 'ARCH' | 'RTL', action: 'pause' | 'resume'): Promise<void> => {
     if (controlBusy) return

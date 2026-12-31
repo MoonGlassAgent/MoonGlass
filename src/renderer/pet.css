@@ -1,4 +1,4 @@
-/* 桌面宠物窗口样式：透明背景 + 轻量动画，不依赖 Tailwind / 主界面样式 */
+/* 桌面宠物窗口样式：透明背景 + SVG 舞台动画，不依赖 Tailwind / 主界面样式 */
 
 html,
 body,
@@ -24,35 +24,68 @@ body {
 
 .pet-stage {
   position: relative;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
   width: 100%;
   height: 100%;
-  padding-bottom: 4px;
   -webkit-app-region: no-drag;
+}
+
+/* 固定 520×440 逻辑画布：底部中心锚定窗口底部上方 16px（宠物脚下 y=400 落在窗口 bottom:16px） */
+.pet-canvas {
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  width: 520px;
+  height: 440px;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.pet-hitbox {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  width: 142px;
+  height: 140px;
+  transform: translateX(-50%);
+  cursor: grab;
+  touch-action: none;
+  outline: none;
+  border-radius: 50%;
+}
+
+.pet-hitbox.is-dragging {
+  cursor: grabbing;
+}
+
+.pet-hitbox:focus-visible {
+  box-shadow: 0 0 0 2px rgb(96 165 250 / 80%);
 }
 
 /* ---------- 对话气泡 ---------- */
 .pet-bubble {
   position: absolute;
-  top: 6px;
+  bottom: 166px;
   left: 50%;
-  z-index: 3;
+  z-index: 5;
   width: max-content;
-  max-width: 154px;
-  padding: 6px 10px;
-  border-radius: 12px;
-  background: rgb(255 255 255 / 94%);
+  max-width: 252px;
+  padding: 7px 12px;
+  border-radius: 13px;
+  background: rgb(255 255 255 / 95%);
   color: #1e293b;
-  font-size: 12px;
-  line-height: 1.35;
+  font-size: 12.5px;
+  line-height: 1.42;
   text-align: center;
   overflow-wrap: anywhere;
-  box-shadow: 0 4px 14px rgb(15 23 42 / 18%), 0 0 0 1px rgb(148 163 184 / 22%);
+  box-shadow: 0 5px 18px rgb(15 23 42 / 18%), 0 0 0 1px rgb(148 163 184 / 24%);
   transform: translateX(-50%);
   animation: pet-bubble-in 0.24s cubic-bezier(0.34, 1.56, 0.64, 1);
   pointer-events: none;
+}
+
+.pet-stage.is-wide .pet-bubble {
+  top: 12px;
+  bottom: auto;
 }
 
 .pet-bubble::after {
@@ -70,49 +103,31 @@ body {
 
 @media (prefers-color-scheme: dark) {
   .pet-bubble {
-    background: rgb(30 41 59 / 95%);
+    background: rgb(30 41 59 / 96%);
     color: #e2e8f0;
-    box-shadow: 0 4px 16px rgb(0 0 0 / 45%), 0 0 0 1px rgb(148 163 184 / 25%);
+    box-shadow: 0 5px 18px rgb(0 0 0 / 45%), 0 0 0 1px rgb(148 163 184 / 25%);
   }
 }
 
-/* ---------- 宠物本体 ---------- */
-.pet-character {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 118px;
-  height: 126px;
-  cursor: grab;
-  touch-action: none;
-  outline: none;
-  filter: drop-shadow(0 0 5px rgb(255 255 255 / 42%)) drop-shadow(0 8px 12px rgb(15 23 42 / 28%));
-}
-
-.pet-character:focus-visible {
-  filter: drop-shadow(0 0 0.5rem rgb(96 165 250 / 80%));
-}
-
-.pet-character.is-dragging {
-  cursor: grabbing;
-}
-
+/* ---------- 宠物本体与日常微表情 ---------- */
 .pet-svg {
   width: 100%;
   height: 100%;
   overflow: visible;
-  transform-origin: 50% 92%;
+  filter: drop-shadow(0 0 4px rgb(255 255 255 / 36%)) drop-shadow(0 7px 11px rgb(15 23 42 / 24%));
+}
+
+.pet-body-anim {
   animation: pet-bob 3.6s ease-in-out infinite;
 }
 
-.pet-character.is-dragging .pet-svg {
-  animation: none;
-  transform: rotate(-9deg) scale(0.95);
+.pet-stage.is-happy .pet-body-anim {
+  animation: pet-happy 0.6s ease;
 }
 
-.pet-character.is-happy .pet-svg {
-  animation: pet-happy 0.6s ease;
+.pet-stage.is-dragging .pet-body-anim {
+  animation: none;
+  transform: rotate(-9deg) scale(0.95);
 }
 
 .pet-logo {
@@ -154,21 +169,1363 @@ body {
   animation: pet-shadow-breathe 3.6s ease-in-out infinite;
 }
 
-/* ---------- 爱心粒子 ---------- */
 .pet-heart {
   position: absolute;
-  top: 44%;
+  bottom: 144px;
   left: 50%;
   z-index: 4;
   color: #f472b6;
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1;
   text-shadow: 0 1px 4px rgb(244 114 182 / 45%);
   pointer-events: none;
   animation: pet-heart-float 1s ease-out forwards;
 }
 
-/* ---------- 动画 ---------- */
+/* ---------- 通用工具动画 ---------- */
+.spin-cw {
+  animation: fx-spin-cw 6s linear infinite;
+}
+
+.spin-ccw {
+  animation: fx-spin-ccw 6s linear infinite;
+}
+
+.spin-cw-slow {
+  animation: fx-spin-cw 9s linear infinite;
+}
+
+.pet-twinkle-dot {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pet-twinkle 1.4s ease-in-out infinite;
+}
+
+.fx-burst {
+  opacity: 0;
+  animation-name: fx-burst-fly;
+  animation-timing-function: cubic-bezier(0.16, 0.84, 0.44, 1);
+  animation-fill-mode: both;
+}
+
+@keyframes fx-burst-fly {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.25) rotate(0deg);
+  }
+  12% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--dx, 0px), var(--dy, 0px)) scale(1) rotate(160deg);
+  }
+}
+
+@keyframes fx-spin-cw {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes fx-spin-ccw {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+
+@keyframes fx-show-window {
+  0% { opacity: 1; }
+  98% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* ---------- 1. 火箭发射 ---------- */
+.tb-rocket {
+  animation: rocket-moon-roll 1.2s cubic-bezier(0.45, 0, 0.2, 1) forwards;
+}
+
+@keyframes rocket-moon-roll {
+  0% { transform: rotate(0deg) scale(1); }
+  30% { transform: rotate(240deg) scale(0.88); }
+  75% { transform: rotate(720deg) scale(0.66); }
+  100% { transform: rotate(720deg) scale(0.58) translateY(2px); }
+}
+
+.rocket-flight-lift {
+  animation: rocket-flight-lift 8.6s ease-in-out both;
+}
+
+@keyframes rocket-flight-lift {
+  0%, 14% { transform: translateY(0); }
+  22%, 80% { transform: translateY(-38px); }
+  89%, 100% { transform: translateY(0); }
+}
+
+.rocket-shell-window {
+  opacity: 0;
+  transform-origin: 0 0;
+  animation: rocket-shell-close 8.6s linear both;
+}
+
+@keyframes rocket-shell-close {
+  0%, 11% {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+  14%, 94% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+
+.rocket-chute-canopy {
+  opacity: 0;
+  animation: rocket-chute-open 8.6s linear both;
+}
+
+@keyframes rocket-chute-open {
+  0%, 82% { opacity: 0; transform: translateY(24px) scale(0.15); }
+  86% { opacity: 1; transform: translateY(0) scale(1.1); }
+  90% { transform: translateY(-2px) scale(0.98); }
+  95% { opacity: 1; transform: translateY(0) scale(1); }
+  100% { opacity: 0; transform: translateY(0) scale(1); }
+}
+
+.rocket-chute-body {
+  transform-origin: 0 -88px;
+  animation: rocket-chute-strings 8.6s linear both;
+}
+
+@keyframes rocket-chute-strings {
+  0%, 82% { opacity: 0; transform: scale(0.1); }
+  87%, 95% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1); }
+}
+
+.rocket-flame-position {
+  animation: rocket-flame-position 8.6s ease-in-out both;
+}
+
+@keyframes rocket-flame-position {
+  0%, 14% { transform: translate(260px, 400px); }
+  22%, 80% { transform: translate(260px, 362px); }
+  89%, 100% { transform: translate(260px, 400px); }
+}
+
+.rocket-flame-window {
+  opacity: 0;
+  transform-origin: 0 0;
+  animation: rocket-flame-life 8.6s linear both;
+}
+
+@keyframes rocket-flame-life {
+  0%, 11% { opacity: 0; transform: scale(0.2, 0); }
+  13% { opacity: 1; transform: scale(1, 1.1); }
+  25% { transform: scale(1.15, 1.45); }
+  42% { transform: scale(1.05, 1.2); }
+  80% { opacity: 1; transform: scale(0.8, 0.85); }
+  83% { opacity: 0; transform: scale(0.4, 0.2); }
+  100% { opacity: 0; transform: scale(0, 0); }
+}
+
+.rocket-flame-flicker {
+  animation: rocket-flame-flicker 0.11s ease-in-out infinite alternate;
+}
+
+@keyframes rocket-flame-flicker {
+  from { transform: scale(0.94, 0.88); }
+  to { transform: scale(1.06, 1.12); }
+}
+
+.rocket-smoke-window {
+  animation: rocket-smoke-life 8.6s linear both;
+}
+
+@keyframes rocket-smoke-life {
+  0%, 7% { opacity: 0; }
+  11%, 80% { opacity: 1; }
+  84%, 100% { opacity: 0; }
+}
+
+.rocket-smoke-puff {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: rocket-smoke-puff 1.5s ease-out infinite;
+}
+
+@keyframes rocket-smoke-puff {
+  0% { opacity: 0.82; transform: scale(0.45) translate(0, 0); }
+  100% { opacity: 0; transform: scale(2.1) translate(var(--sx, 48px), 36px); }
+}
+
+.rocket-speed-window {
+  animation: rocket-speed-window 8.6s linear both;
+}
+
+@keyframes rocket-speed-window {
+  0%, 14%, 58%, 100% { opacity: 0; }
+  17%, 34%, 46%, 52% { opacity: 0.85; }
+  37%, 43% { opacity: 0.15; }
+}
+
+.rocket-speed-line {
+  animation: rocket-speed-line 0.32s linear infinite;
+}
+
+@keyframes rocket-speed-line {
+  from { transform: translateY(-50px); opacity: 0; }
+  30% { opacity: 1; }
+  to { transform: translateY(70px); opacity: 0; }
+}
+
+.rocket-stars-window {
+  animation: rocket-stars-window 8.6s linear both;
+}
+
+@keyframes rocket-stars-window {
+  0%, 24%, 86%, 100% { opacity: 0; }
+  30%, 78% { opacity: 1; }
+}
+
+.rocket-spark {
+  opacity: 0;
+  animation: rocket-spark-fly 0.75s ease-out infinite;
+}
+
+@keyframes rocket-spark-fly {
+  0% { opacity: 1; transform: translate(0, 0) scale(1); }
+  100% { opacity: 0; transform: translate(-12px, 56px) scale(0.3); }
+}
+
+/* ---------- 2. 重炮齐射 ---------- */
+.tb-cannon {
+  animation: cannon-body-brace 6.8s ease-in-out both;
+}
+
+@keyframes cannon-body-brace {
+  0% { transform: scale(1) translateY(10px); }
+  6% { transform: scale(1.06) translateY(6px); }
+  12%, 90% { transform: scale(0.96, 0.92) translateY(8px); }
+  100% { transform: scale(1) translateY(0); }
+}
+
+.cannon-barrel-group {
+  animation:
+    cannon-barrel-recoil 0.42s ease-out 0.82s both,
+    cannon-barrel-recoil 0.42s ease-out 1.7s both,
+    cannon-barrel-recoil 0.42s ease-out 2.58s both,
+    cannon-barrel-recoil 0.42s ease-out 3.47s both;
+}
+
+@keyframes cannon-barrel-recoil {
+  0% { transform: translate(0, 0); }
+  22% { transform: translate(-15px, 10px); }
+  100% { transform: translate(0, 0); }
+}
+
+.cannon-muzzle {
+  opacity: 0;
+  animation: cannon-muzzle-pop 0.28s ease-out both;
+}
+
+@keyframes cannon-muzzle-pop {
+  0% { opacity: 0.95; transform: scale(0.25) rotate(0deg); }
+  35% { opacity: 1; transform: scale(1.35) rotate(25deg); }
+  100% { opacity: 0; transform: scale(2) rotate(50deg); }
+}
+
+.cannon-smoke-ring {
+  opacity: 0;
+  animation: cannon-smoke-drift 0.95s ease-out both;
+}
+
+@keyframes cannon-smoke-drift {
+  0% { opacity: 0.7; transform: scale(0.4) translate(0, 0); }
+  100% { opacity: 0; transform: scale(2) translate(26px, -28px); }
+}
+
+.cannonball-x {
+  opacity: 0;
+  animation:
+    cannonball-x-move 0.95s linear both,
+    fx-show-window 0.95s linear both;
+}
+
+@keyframes cannonball-x-move {
+  from { transform: translateX(0); }
+  to { transform: translateX(var(--dx, 100px)); }
+}
+
+.cannonball-y {
+  animation: cannonball-y-move 0.95s linear both;
+}
+
+@keyframes cannonball-y-move {
+  0% { transform: translateY(0); animation-timing-function: cubic-bezier(0.2, 0.65, 0.4, 1); }
+  42% { transform: translateY(var(--peak, -100px)); animation-timing-function: cubic-bezier(0.55, 0, 0.92, 0.45); }
+  100% { transform: translateY(var(--end, 100px)); }
+}
+
+.cannon-impact-flash {
+  opacity: 0;
+  animation: cannon-impact-flash 0.42s ease-out both;
+}
+
+@keyframes cannon-impact-flash {
+  0% { opacity: 1; transform: scale(0.3); }
+  100% { opacity: 0; transform: scale(2.4); }
+}
+
+/* ---------- 3. 呼风唤雨（闪电 → 下雨 → 彩虹） ---------- */
+.cloud-body-float {
+  animation: cloud-lift 11s ease-in-out both;
+}
+
+@keyframes cloud-lift {
+  0% { transform: translateY(0); }
+  8% { transform: translateY(-76px); }
+  25% { transform: translateY(-80px); }
+  55% { transform: translateY(-74px); }
+  85% { transform: translateY(-80px); }
+  100% { transform: translateY(-76px); }
+}
+
+.cloud-body-pop {
+  animation: cloud-pop 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@keyframes cloud-pop {
+  from { transform: scale(0.25); }
+  to { transform: scale(1); }
+}
+
+.cloud-storm-shade {
+  opacity: 0;
+  animation: cloud-storm-shade 11s ease-in-out both;
+}
+
+@keyframes cloud-storm-shade {
+  0%, 8% { opacity: 0; }
+  16%, 55% { opacity: 0.52; }
+  64%, 100% { opacity: 0; }
+}
+
+.cloud-expr-strain {
+  opacity: 0;
+  animation: cloud-expr-strain 11s linear both;
+}
+
+@keyframes cloud-expr-strain {
+  0%, 8% { opacity: 0; }
+  11%, 56% { opacity: 1; }
+  59%, 100% { opacity: 0; }
+}
+
+.cloud-expr-smile {
+  animation: cloud-expr-smile 11s linear both;
+}
+
+@keyframes cloud-expr-smile {
+  0%, 8% { opacity: 1; }
+  11%, 56% { opacity: 0; }
+  59%, 100% { opacity: 1; }
+}
+
+.cloud-bolt {
+  opacity: 0;
+  transform-origin: 0 0;
+  animation: cloud-bolt-strike 0.5s linear both;
+}
+
+@keyframes cloud-bolt-strike {
+  0% { opacity: 0; transform: scaleY(0.4); }
+  8% { opacity: 1; transform: scaleY(1.08); }
+  18% { opacity: 0.2; }
+  30% { opacity: 1; transform: scaleY(1); }
+  65% { opacity: 0.95; }
+  100% { opacity: 0; }
+}
+
+.cloud-flash-overlay {
+  opacity: 0;
+  pointer-events: none;
+  animation:
+    cloud-flash-pulse 0.42s ease-out 1.28s both,
+    cloud-flash-pulse 0.42s ease-out 2.28s both,
+    cloud-flash-pulse 0.42s ease-out 3.28s both;
+}
+
+@keyframes cloud-flash-pulse {
+  0% { opacity: 0.85; }
+  100% { opacity: 0; }
+}
+
+.cloud-raindrop {
+  opacity: 0;
+  animation: cloud-rain-fall 0.76s linear both;
+}
+
+@keyframes cloud-rain-fall {
+  0% { opacity: 0; transform: translate(0, -18px); }
+  12% { opacity: 0.9; }
+  86% { opacity: 0.9; }
+  100% { opacity: 0; transform: translate(-30px, 96px); }
+}
+
+.cloud-puddle {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: cloud-puddle-life 11s ease-in-out both;
+}
+
+@keyframes cloud-puddle-life {
+  0%, 28% { opacity: 0; transform: scaleX(0.15); }
+  40%, 62% { opacity: 0.38; transform: scaleX(1); }
+  76%, 100% { opacity: 0; transform: scaleX(0.2); }
+}
+
+.cloud-ripple {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: cloud-ripple-spread 1.2s ease-out both;
+}
+
+@keyframes cloud-ripple-spread {
+  0% { opacity: 0.85; transform: scale(0.3); }
+  100% { opacity: 0; transform: scale(2.4); }
+}
+
+.rainbow-group {
+  animation: rainbow-group-life 11s linear both;
+}
+
+@keyframes rainbow-group-life {
+  0%, 61% { opacity: 0; }
+  66%, 93% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.rainbow-arc {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation-name: rainbow-arc-draw;
+  animation-duration: 1.55s;
+  animation-timing-function: cubic-bezier(0.25, 0.8, 0.35, 1);
+  animation-fill-mode: both;
+}
+
+@keyframes rainbow-arc-draw {
+  from { stroke-dashoffset: 100; }
+  to { stroke-dashoffset: 0; }
+}
+
+.rainbow-sparkles-window {
+  animation: rainbow-sparkles-window 11s linear both;
+}
+
+@keyframes rainbow-sparkles-window {
+  0%, 72% { opacity: 0; }
+  80%, 92% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.cloud-sun-window {
+  opacity: 0;
+  transform-origin: 0 0;
+  animation: cloud-sun-in 11s ease-out both;
+}
+
+@keyframes cloud-sun-in {
+  0%, 60% { opacity: 0; transform: scale(0.2) rotate(-60deg); }
+  70%, 100% { opacity: 1; transform: scale(1) rotate(20deg); }
+}
+
+/* ---------- 4. 黑洞吞噬 ---------- */
+.tb-blackhole {
+  animation: blackhole-body 7.4s ease-in-out both;
+}
+
+@keyframes blackhole-body {
+  0% { transform: rotate(0deg) scale(1); opacity: 1; }
+  14% { transform: rotate(600deg) scale(0.16); opacity: 0; }
+  84% { transform: rotate(600deg) scale(0.16); opacity: 0; }
+  88% { transform: rotate(720deg) scale(1.22); opacity: 1; }
+  93% { transform: rotate(720deg) scale(0.92); opacity: 1; }
+  100% { transform: rotate(720deg) scale(1); opacity: 1; }
+}
+
+.blackhole-disk-window {
+  opacity: 0;
+  animation: blackhole-disk-life 7.4s ease-in-out both;
+}
+
+@keyframes blackhole-disk-life {
+  0%, 8% { opacity: 0; transform: scale(0.2) rotate(-40deg); }
+  18% { opacity: 1; transform: scale(1.05) rotate(0deg); }
+  78% { opacity: 1; transform: scale(1) rotate(15deg); }
+  86%, 100% { opacity: 0; transform: scale(0.2) rotate(60deg); }
+}
+
+.blackhole-spin-fast {
+  animation: fx-spin-cw 1.4s linear infinite;
+}
+
+.blackhole-spin-slow {
+  animation: fx-spin-ccw 2.8s linear infinite;
+}
+
+.blackhole-core-window {
+  opacity: 0;
+  animation: blackhole-core-life 7.4s ease-in-out both;
+}
+
+@keyframes blackhole-core-life {
+  0%, 8% { opacity: 0; transform: scale(0); }
+  15% { opacity: 1; transform: scale(1.18); }
+  20%, 78% { opacity: 1; transform: scale(1); }
+  85%, 100% { opacity: 0; transform: scale(0); }
+}
+
+.blackhole-halo-pulse {
+  animation: blackhole-halo 0.7s ease-in-out infinite alternate;
+}
+
+@keyframes blackhole-halo {
+  from { transform: scale(0.9); opacity: 0.2; }
+  to { transform: scale(1.35); opacity: 0.45; }
+}
+
+.blackhole-debris {
+  opacity: 0;
+  animation: blackhole-debris-suck 1.9s ease-in both;
+}
+
+@keyframes blackhole-debris-suck {
+  0% { opacity: 0; transform: translate(var(--sx), var(--sy)) rotate(0deg) scale(1); }
+  14% { opacity: 1; }
+  85% { opacity: 0.9; }
+  100% { opacity: 0; transform: translate(0, 0) rotate(540deg) scale(0.1); }
+}
+
+.blackhole-burp-ring {
+  opacity: 0;
+  vector-effect: non-scaling-stroke;
+  animation: blackhole-burp 0.95s ease-out 5.9s both;
+}
+
+@keyframes blackhole-burp {
+  0% { opacity: 0.95; transform: scale(0.4); }
+  100% { opacity: 0; transform: scale(5.5); }
+}
+
+.blackhole-ground-wave {
+  animation: blackhole-ground-wave 7.4s ease-in-out both;
+}
+
+@keyframes blackhole-ground-wave {
+  0%, 10%, 86%, 100% { opacity: 0; }
+  20%, 78% { opacity: 0.6; }
+}
+
+/* ---------- 5. 果冻弹跳 ---------- */
+.tb-jelly {
+  animation: jelly-squash 5.4s linear both;
+}
+
+@keyframes jelly-squash {
+  0% { transform: scale(1.28, 0.72); }
+  10% { transform: scale(0.85, 1.24); }
+  18% { transform: scale(1.02, 0.98); }
+  20% { transform: scale(1.3, 0.7); }
+  30% { transform: scale(0.85, 1.24); }
+  38% { transform: scale(1.02, 0.98); }
+  40% { transform: scale(1.26, 0.74); }
+  50% { transform: scale(0.86, 1.22); }
+  58% { transform: scale(1.02, 0.98); }
+  60% { transform: scale(1.24, 0.76); }
+  70% { transform: scale(0.88, 1.2); }
+  78% { transform: scale(1.02, 0.98); }
+  80% { transform: scale(1.22, 0.78); }
+  90% { transform: scale(0.9, 1.18); }
+  96% { transform: scale(1.06, 0.94); }
+  100% { transform: scale(1, 1); }
+}
+
+/* ---------- 6. 闪电五连鞭 ---------- */
+.tb-kungfu {
+  animation: kungfu-pose 7.2s ease-in-out both;
+}
+
+@keyframes kungfu-pose {
+  0% { transform: translateX(0) rotate(0deg) scaleY(1); }
+  8% { transform: translateX(-10px) rotate(-8deg) scaleY(0.9); }
+  14% { transform: translateX(14px) rotate(10deg) scale(1.06, 0.96); }
+  21% { transform: translateX(-14px) rotate(-11deg) scaleY(0.94); }
+  28% { transform: translateX(16px) rotate(12deg) scale(1.08, 0.94); }
+  35% { transform: translateX(-12px) rotate(-9deg); }
+  42% { transform: translateX(14px) rotate(10deg); }
+  52% { transform: translateX(-16px) rotate(-14deg) scale(1.1, 0.92); }
+  61% { transform: translateX(26px) rotate(18deg) scale(1.16, 0.9); }
+  68% { transform: translateX(8px) rotate(4deg); }
+  80% { transform: translateY(6px) rotate(14deg) scaleY(0.88); }
+  90%, 100% { transform: translate(0, 0) rotate(0deg) scale(1); }
+}
+
+.headband-tail {
+  animation: headband-flutter 0.45s ease-in-out infinite alternate;
+}
+
+.headband-tail.delay {
+  animation-delay: 0.22s;
+}
+
+@keyframes headband-flutter {
+  from { transform: rotate(-6deg); }
+  to { transform: rotate(14deg); }
+}
+
+.kungfu-fist-right {
+  opacity: 0;
+  animation:
+    kungfu-fist-r-punch 0.36s ease-out 0.5s both,
+    kungfu-fist-r-punch 0.36s ease-out 1.4s both,
+    kungfu-fist-r-punch 0.36s ease-out 2.3s both,
+    kungfu-fist-r-punch 0.36s ease-out 4.35s both;
+}
+
+.kungfu-fist-left {
+  opacity: 0;
+  animation:
+    kungfu-fist-l-punch 0.36s ease-out 0.95s both,
+    kungfu-fist-l-punch 0.36s ease-out 1.85s both,
+    kungfu-fist-l-punch 0.36s ease-out 2.75s both;
+}
+
+@keyframes kungfu-fist-r-punch {
+  0% { opacity: 0; transform: translateX(-24px) scale(0.6); }
+  30% { opacity: 1; transform: translateX(16px) scale(1.15); }
+  100% { opacity: 0; transform: translateX(-12px) scale(0.8); }
+}
+
+@keyframes kungfu-fist-l-punch {
+  0% { opacity: 0; transform: translateX(24px) scale(0.6); }
+  30% { opacity: 1; transform: translateX(-16px) scale(1.15); }
+  100% { opacity: 0; transform: translateX(12px) scale(0.8); }
+}
+
+.kungfu-slash-r,
+.kungfu-slash-l {
+  opacity: 0;
+  animation-name: kungfu-slash-flash;
+  animation-duration: 0.32s;
+  animation-timing-function: ease-out;
+  animation-fill-mode: both;
+}
+
+.kungfu-slash-l {
+  animation-direction: reverse;
+}
+
+@keyframes kungfu-slash-flash {
+  0% { opacity: 0; transform: scaleX(0.2); }
+  30% { opacity: 1; transform: scaleX(1.35); }
+  100% { opacity: 0; transform: scaleX(0.7); }
+}
+
+.kungfu-bug-fly {
+  opacity: 0;
+  animation: kungfu-bug-fly 7.2s linear both;
+}
+
+@keyframes kungfu-bug-fly {
+  0%, 50% { opacity: 0; transform: translate(210px, -40px) rotate(0deg); }
+  51% { opacity: 1; transform: translate(200px, -36px) rotate(10deg); }
+  58% { opacity: 1; transform: translate(95px, -8px) rotate(-30deg); }
+  61% { opacity: 1; transform: translate(62px, 0) rotate(-40deg); }
+  67% { opacity: 1; transform: translate(-80px, -105px) rotate(-420deg); }
+  72%, 100% { opacity: 0; transform: translate(-210px, -210px) rotate(-720deg); }
+}
+
+.kungfu-aura-window {
+  animation: kungfu-aura-window 7.2s ease-out both;
+}
+
+@keyframes kungfu-aura-window {
+  0%, 6%, 88%, 100% { opacity: 0; transform: scale(0.5); }
+  12%, 78% { opacity: 1; transform: scale(1); }
+}
+
+/* ---------- 7. 赛博蹦迪 ---------- */
+.tb-disco {
+  animation: disco-groove 0.64s ease-in-out 12;
+}
+
+@keyframes disco-groove {
+  0%, 100% { transform: rotate(-14deg) translateY(0) scale(1.02, 0.98); }
+  50% { transform: rotate(14deg) translateY(-9px) scale(0.98, 1.04); }
+}
+
+.disco-beam {
+  animation: disco-sweep 2.2s ease-in-out infinite alternate;
+}
+
+.disco-beam.beam-2 {
+  animation-delay: -0.8s;
+  animation-duration: 1.8s;
+}
+
+.disco-beam.beam-3 {
+  animation-delay: -1.4s;
+  animation-duration: 2.5s;
+}
+
+@keyframes disco-sweep {
+  from { transform: rotate(-26deg); }
+  to { transform: rotate(26deg); }
+}
+
+.disco-ball {
+  animation: disco-ball-swing 2.2s ease-in-out infinite alternate;
+}
+
+@keyframes disco-ball-swing {
+  from { transform: rotate(-10deg); }
+  to { transform: rotate(10deg); }
+}
+
+.disco-ball-halo {
+  animation: disco-halo-pulse 0.6s ease-in-out infinite alternate;
+}
+
+@keyframes disco-halo-pulse {
+  from { transform: scale(0.85); opacity: 0.1; }
+  to { transform: scale(1.25); opacity: 0.3; }
+}
+
+.disco-tile {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: disco-tile-flash 0.72s ease-in-out infinite alternate;
+}
+
+@keyframes disco-tile-flash {
+  from { opacity: 0.12; transform: scale(0.6); }
+  to { opacity: 0.85; transform: scale(1.3); }
+}
+
+.disco-note {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: disco-note-float 2.4s ease-out infinite;
+}
+
+@keyframes disco-note-float {
+  0% { opacity: 0; transform: translate(0, 0) rotate(-10deg); }
+  15% { opacity: 0.95; }
+  85% { opacity: 0.8; }
+  100% { opacity: 0; transform: translate(-26px, -150px) rotate(16deg); }
+}
+
+/* ---------- 8. 咖啡续命 ---------- */
+.coffee-mug-lift {
+  opacity: 0;
+  animation: coffee-sip 6.8s ease-in-out both;
+}
+
+@keyframes coffee-sip {
+  0%, 6% { opacity: 0; transform: translate(24px, 68px) scale(0.4); }
+  13% { opacity: 1; transform: translate(22px, 42px) scale(1) rotate(0deg); }
+  20%, 40% { opacity: 1; transform: translate(10px, 24px) scale(1.05) rotate(-28deg); }
+  48%, 92% { opacity: 1; transform: translate(32px, 46px) scale(1) rotate(0deg); }
+  100% { opacity: 0; transform: translate(32px, 56px) scale(0.7); }
+}
+
+.coffee-blush {
+  opacity: 0;
+  animation: coffee-blush-in 6.8s ease-out both;
+}
+
+@keyframes coffee-blush-in {
+  0%, 30% { opacity: 0; }
+  38%, 100% { opacity: 0.85; }
+}
+
+.steam-wisp {
+  animation: steam-rise 1.3s ease-in-out infinite;
+}
+
+.steam-wisp.delay-1 {
+  animation-delay: 0.65s;
+}
+
+@keyframes steam-rise {
+  0% { opacity: 0; transform: translateY(6px); }
+  40% { opacity: 0.85; }
+  100% { opacity: 0; transform: translateY(-16px); }
+}
+
+.coffee-heart-float {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: coffee-heart-rise 1.7s ease-out both;
+}
+
+@keyframes coffee-heart-rise {
+  0% { opacity: 0; transform: translateY(0) scale(0.5); }
+  20% { opacity: 0.95; transform: translateY(-16px) scale(1); }
+  100% { opacity: 0; transform: translate(10px, -86px) scale(0.8); }
+}
+
+.coffee-power-aura {
+  opacity: 0;
+  animation: coffee-aura-window 6.8s ease-in-out both;
+}
+
+@keyframes coffee-aura-window {
+  0%, 60% { opacity: 0; transform: scale(0.5); }
+  67%, 93% { opacity: 0.9; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.3); }
+}
+
+.tb-coffee {
+  animation: coffee-excited 6.8s ease-in-out both;
+}
+
+@keyframes coffee-excited {
+  0%, 40% { transform: rotate(0deg); }
+  24% { transform: rotate(-4deg); }
+  46% { transform: rotate(0deg) scale(1.04); }
+  62%, 96% { transform: translateX(2px) rotate(3deg) scale(1.06); }
+  64% { transform: translateX(-2px) rotate(-3deg) scale(1.06); }
+  66% { transform: translateX(2px) rotate(3deg) scale(1.06); }
+  68% { transform: translateX(-2px) rotate(-3deg) scale(1.06); }
+  70% { transform: translateX(2px) rotate(3deg) scale(1.06); }
+  72% { transform: translateX(-2px) rotate(-3deg) scale(1.06); }
+  74% { transform: translateX(2px) rotate(3deg) scale(1.06); }
+  76% { transform: translateX(-2px) rotate(-3deg) scale(1.06); }
+  78% { transform: translateX(2px) rotate(3deg) scale(1.06); }
+  80% { transform: translateX(-2px) rotate(-3deg) scale(1.06); }
+  82% { transform: translateX(2px) rotate(3deg) scale(1.06); }
+  84% { transform: translateX(-2px) rotate(-3deg) scale(1.06); }
+  86% { transform: translateX(2px) rotate(3deg) scale(1.06); }
+  88% { transform: translateX(-2px) rotate(-3deg) scale(1.06); }
+  100% { transform: translate(0, 0) rotate(0deg) scale(1); }
+}
+
+/* ---------- 9. 魔法时刻 ---------- */
+.magic-hat-drop {
+  opacity: 0;
+  animation: magic-hat-drop 0.65s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@keyframes magic-hat-drop {
+  from { opacity: 0; transform: translateY(-90px) rotate(-25deg) scale(0.5); }
+  to { opacity: 1; transform: translateY(0) rotate(0deg) scale(1); }
+}
+
+.magic-wand-wave {
+  transform-origin: 42px 20px;
+  animation: magic-wand-wave 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes magic-wand-wave {
+  from { transform: rotate(-14deg); }
+  to { transform: rotate(16deg); }
+}
+
+.magic-circle-window {
+  opacity: 0;
+  transform-origin: 0 0;
+  animation: magic-circle-window 7.2s ease-in-out both;
+}
+
+@keyframes magic-circle-window {
+  0%, 18% { opacity: 0; transform: scale(0.3); }
+  26%, 88% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.4); }
+}
+
+.magic-stardust-window {
+  animation: magic-stardust-window 7.2s ease-in-out both;
+}
+
+@keyframes magic-stardust-window {
+  0%, 16%, 72%, 100% { opacity: 0; }
+  24%, 64% { opacity: 1; }
+}
+
+.magic-bug-float {
+  opacity: 0;
+  animation: magic-bug-life 7.2s linear both;
+}
+
+@keyframes magic-bug-life {
+  0%, 36% { opacity: 0; transform: translateY(24px) scale(0.6); }
+  42%, 48% { opacity: 1; transform: translateY(0) scale(1); }
+  52%, 100% { opacity: 0; transform: translateY(0) scale(0.2) rotate(180deg); }
+}
+
+.magic-bug-star {
+  opacity: 0;
+  animation: magic-star-life 7.2s linear both;
+}
+
+@keyframes magic-star-life {
+  0%, 49% { opacity: 0; transform: scale(0.2) rotate(-180deg); }
+  52% { opacity: 1; transform: scale(1.2) rotate(0deg); }
+  55% { opacity: 1; transform: scale(1) rotate(20deg); }
+  58%, 100% { opacity: 0; transform: scale(2) rotate(60deg); }
+}
+
+.tb-magic {
+  animation: magic-hover 7.2s ease-in-out both;
+}
+
+@keyframes magic-hover {
+  0% { transform: translateY(0) rotate(0deg); }
+  25% { transform: translateY(-16px) rotate(-5deg); }
+  50% { transform: translateY(-24px) rotate(6deg); }
+  75% { transform: translateY(-16px) rotate(-4deg); }
+  100% { transform: translateY(0) rotate(0deg); }
+}
+
+/* ---------- 10. 影分身之术 ---------- */
+.ninja-smoke {
+  opacity: 0;
+  animation: ninja-smoke-poof 0.9s ease-out both;
+}
+
+@keyframes ninja-smoke-poof {
+  0% { opacity: 0; transform: scale(0.2); }
+  20% { opacity: 0.88; transform: scale(0.9); }
+  100% { opacity: 0; transform: scale(2.4); }
+}
+
+.ninja-clones-window {
+  opacity: 0;
+  animation: ninja-clones-window 6.8s linear both;
+}
+
+@keyframes ninja-clones-window {
+  0%, 9% { opacity: 0; transform: scale(0.3); }
+  15%, 66% { opacity: 1; transform: scale(1); }
+  72%, 100% { opacity: 0; transform: scale(0.3); }
+}
+
+.ninja-orbit-cw {
+  animation: fx-spin-cw 1.9s linear infinite;
+}
+
+.ninja-orbit-ccw {
+  animation: fx-spin-ccw 1.9s linear infinite;
+}
+
+.ninja-dizzy-stars {
+  opacity: 0;
+  animation: ninja-dizzy-window 6.8s ease-in-out both;
+}
+
+@keyframes ninja-dizzy-window {
+  0%, 71% { opacity: 0; transform: rotate(0deg); }
+  76% { opacity: 1; }
+  82% { transform: rotate(8deg); }
+  88% { transform: rotate(-8deg); }
+  94% { transform: rotate(6deg); opacity: 1; }
+  100% { opacity: 0; transform: rotate(0deg); }
+}
+
+.tb-ninja {
+  animation: ninja-wobble 6.8s ease-in-out both;
+}
+
+@keyframes ninja-wobble {
+  0%, 10% { transform: scale(1); }
+  14% { transform: scale(1.12) rotate(6deg); }
+  20%, 70% { transform: scale(1) rotate(0deg); }
+  76% { transform: rotate(-10deg); }
+  82% { transform: rotate(9deg); }
+  88% { transform: rotate(-7deg); }
+  94%, 100% { transform: rotate(0deg); }
+}
+
+/* ---------- 11. 金币暴富 ---------- */
+.coin-x {
+  opacity: 0;
+  animation:
+    coin-x-fly 1.5s linear both,
+    fx-show-window 1.5s linear both;
+}
+
+@keyframes coin-x-fly {
+  from { transform: translateX(0); }
+  to { transform: translateX(var(--dx, 100px)); }
+}
+
+.coin-y {
+  animation: coin-y-fly 1.5s ease-out both;
+}
+
+@keyframes coin-y-fly {
+  0% { transform: translateY(0); animation-timing-function: cubic-bezier(0.2, 0.65, 0.4, 1); }
+  38% { transform: translateY(var(--peak)); animation-timing-function: cubic-bezier(0.55, 0, 0.9, 0.45); }
+  76% { transform: translateY(var(--end)); animation-timing-function: ease-out; }
+  88% { transform: translateY(calc(var(--end) - 20px)); animation-timing-function: ease-in; }
+  100% { transform: translateY(var(--end)); }
+}
+
+.coin-spin {
+  animation: coin-spin-3d 0.46s linear infinite;
+}
+
+@keyframes coin-spin-3d {
+  0%, 100% { transform: scaleX(1); }
+  50% { transform: scaleX(0.15); }
+}
+
+.lucky-big-coin {
+  opacity: 0;
+  animation: lucky-big-coin 6.8s ease-in-out both;
+}
+
+@keyframes lucky-big-coin {
+  0%, 34% { opacity: 0; transform: scale(0) rotate(-180deg); }
+  41% { opacity: 1; transform: scale(1.25) rotate(0deg); }
+  46% { transform: scale(1) rotate(0deg); }
+  52% { transform: scale(1) scaleX(0.4); }
+  58% { transform: scale(1) scaleX(1); }
+  64% { transform: scale(1) scaleX(0.4); }
+  70% { transform: scale(1) scaleX(1); }
+  82% { opacity: 1; transform: scale(1.2); }
+  88%, 100% { opacity: 0; transform: scale(1.9); }
+}
+
+.lucky-paw-wave {
+  animation: lucky-paw-wave 0.55s ease-in-out infinite alternate;
+}
+
+@keyframes lucky-paw-wave {
+  from { transform: rotate(-16deg); }
+  to { transform: rotate(20deg); }
+}
+
+.confetti-piece {
+  opacity: 0;
+  animation: confetti-fall 2.6s linear both;
+}
+
+@keyframes confetti-fall {
+  0% { opacity: 0; transform: translate(0, 0) rotate(0deg); }
+  8% { opacity: 1; }
+  90% { opacity: 1; }
+  100% { opacity: 0; transform: translate(38px, 440px) rotate(540deg); }
+}
+
+.tb-lucky {
+  animation: lucky-hop 0.85s ease-in-out 8;
+}
+
+@keyframes lucky-hop {
+  0%, 100% { transform: translateY(0) scale(1); }
+  45% { transform: translateY(-11px) scale(1.03, 0.98); }
+}
+
+/* ---------- 12. 带薪摸鱼 ---------- */
+.tb-fish {
+  animation: fish-lounge 8.2s ease-in-out both;
+}
+
+@keyframes fish-lounge {
+  0%, 5% { transform: rotate(0deg) translateY(0); }
+  14%, 66% { transform: rotate(-22deg) translateY(8px); }
+  70% { transform: rotate(6deg) translateY(-18px) scale(1.1); }
+  76% { transform: rotate(-8deg) translateY(4px); }
+  100% { transform: rotate(0deg) translateY(0); }
+}
+
+.fish-bobber-dip {
+  animation: fish-bobber 8.2s ease-in-out both;
+}
+
+@keyframes fish-bobber {
+  0%, 60% { transform: translateY(0); }
+  20% { transform: translateY(2px); }
+  40% { transform: translateY(-1px); }
+  64% { transform: translateY(12px); }
+  68% { transform: translateY(-8px); }
+  72% { transform: translateY(0); }
+  100% { transform: translateY(0); }
+}
+
+.fish-ripple {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: fish-ripple-spread 1.4s ease-out infinite;
+}
+
+@keyframes fish-ripple-spread {
+  0% { opacity: 0; transform: scale(0.4); }
+  20% { opacity: 0.75; }
+  100% { opacity: 0; transform: scale(2.6); }
+}
+
+.fish-z {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: fish-z-rise 3s ease-in-out infinite;
+}
+
+.fish-z.z2 {
+  animation-delay: 0.7s;
+}
+
+.fish-z.z3 {
+  animation-delay: 1.4s;
+}
+
+@keyframes fish-z-rise {
+  0% { opacity: 0; transform: translateY(8px); }
+  40% { opacity: 0.9; }
+  100% { opacity: 0; transform: translateY(-22px); }
+}
+
+.fish-catch-flight {
+  opacity: 0;
+  animation: fish-catch-life 8.2s linear both;
+}
+
+@keyframes fish-catch-life {
+  0%, 67% { opacity: 0; transform: translate(0, 0) rotate(0deg); }
+  69% { opacity: 1; transform: translate(-30px, -40px) rotate(-40deg); }
+  75% { opacity: 1; transform: translate(-80px, -130px) rotate(-110deg); }
+  83%, 100% { opacity: 1; transform: translate(-118px, -18px) rotate(-18deg); }
+}
+
+.fish-flop {
+  animation: fish-flop-wiggle 0.32s ease-in-out infinite alternate;
+}
+
+@keyframes fish-flop-wiggle {
+  from { transform: rotate(-8deg); }
+  to { transform: rotate(10deg); }
+}
+
+/* ---------- 13. 量子瞬移 ---------- */
+.tb-teleport {
+  animation: teleport-blink 5.6s linear both;
+}
+
+@keyframes teleport-blink {
+  0%, 17% { opacity: 1; transform: scale(1); }
+  19% { opacity: 0.2; transform: scale(0.15); }
+  20%, 21.2% { opacity: 0; transform: scale(0.05); }
+  22.4% { opacity: 1; transform: scale(1.08); }
+  24%, 39% { opacity: 1; transform: scale(1); }
+  41% { opacity: 0.2; transform: scale(0.15); }
+  42%, 43.2% { opacity: 0; transform: scale(0.05); }
+  44.4% { opacity: 1; transform: scale(1.08); }
+  46%, 61% { opacity: 1; transform: scale(1); }
+  63% { opacity: 0.2; transform: scale(0.15); }
+  64%, 65.2% { opacity: 0; transform: scale(0.05); }
+  66.4% { opacity: 1; transform: scale(1.08); }
+  69%, 100% { opacity: 1; transform: scale(1); }
+}
+
+.teleport-pixel {
+  opacity: 0;
+  animation: teleport-pixel-fly 0.55s ease-out both;
+}
+
+@keyframes teleport-pixel-fly {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.3); }
+  20% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(90deg) scale(0.8); }
+}
+
+.teleport-ring {
+  opacity: 0;
+  animation: teleport-ring-expand 0.65s ease-out both;
+}
+
+@keyframes teleport-ring-expand {
+  0% { opacity: 0.95; transform: scale(0.3); }
+  100% { opacity: 0; transform: scale(3.4); }
+}
+
+.teleport-beam-window {
+  opacity: 0;
+  animation: teleport-beam-flash 5.6s linear both;
+}
+
+@keyframes teleport-beam-flash {
+  0%, 15%, 27%, 37%, 49%, 59%, 71%, 78%, 92%, 100% { opacity: 0; }
+  19%, 42%, 64%, 83% { opacity: 1; }
+}
+
+/* ---------- 14. 巡视 MoonGlass 界面 ---------- */
+.patrol-eye-dart {
+  animation: patrol-eye-dart 1.6s ease-in-out infinite;
+}
+
+@keyframes patrol-eye-dart {
+  0%, 100% { transform: translateX(-4.5px); }
+  50% { transform: translateX(4.5px); }
+}
+
+.tb-patrol {
+  animation: patrol-body 13.6s ease-in-out both;
+}
+
+@keyframes patrol-body {
+  0% { transform: translateX(-4px) rotate(-8deg); }
+  5% { transform: translateX(4px) rotate(8deg); }
+  10% { transform: translateX(-4px) rotate(-6deg); }
+  15% { transform: translateX(4px) rotate(7deg); }
+  20% { transform: translateY(0) rotate(0deg); }
+  28%, 50% { transform: translateY(-5px) rotate(0deg); }
+  57%, 85% { transform: translate(7px, 5px) rotate(8deg); }
+  100% { transform: translate(0, 0) rotate(0deg); }
+}
+
+.patrol-hat-in {
+  animation: patrol-hat-in 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@keyframes patrol-hat-in {
+  from { opacity: 0; transform: translateY(-70px) rotate(-18deg); }
+  to { opacity: 1; transform: translateY(0) rotate(0deg); }
+}
+
+.patrol-paw-window {
+  animation: patrol-paw-window 13.6s linear both;
+}
+
+@keyframes patrol-paw-window {
+  0%, 20% { opacity: 1; }
+  22%, 100% { opacity: 0; }
+}
+
+.patrol-paw-pat {
+  animation: patrol-paw-motion 0.54s ease-in-out 4;
+}
+
+@keyframes patrol-paw-motion {
+  0%, 100% { transform: translate(0, -6px); }
+  50% { transform: translate(14px, 16px); }
+}
+
+.patrol-probe-window {
+  opacity: 0;
+  animation: patrol-probe-window 13.6s linear both;
+}
+
+@keyframes patrol-probe-window {
+  0%, 27.5% { opacity: 0; }
+  28.5%, 50.5% { opacity: 1; }
+  51.5%, 100% { opacity: 0; }
+}
+
+.patrol-probe-extend {
+  animation: patrol-probe-extend 13.6s linear both;
+}
+
+@keyframes patrol-probe-extend {
+  0%, 27.5% { transform: translateX(-52px); }
+  29% { transform: translateX(0px); }
+  32% { transform: translateX(-34px); }
+  35% { transform: translateX(4px); }
+  38% { transform: translateX(-34px); }
+  41% { transform: translateX(6px); }
+  44%, 100% { transform: translateX(0px); }
+}
+
+.patrol-tip-pulse {
+  animation: patrol-halo 0.6s ease-in-out infinite alternate;
+}
+
+@keyframes patrol-halo {
+  from { opacity: 0.18; }
+  to { opacity: 0.48; }
+}
+
+.patrol-touch-ring {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: patrol-touch-ring 0.6s ease-out both;
+}
+
+@keyframes patrol-touch-ring {
+  0% { opacity: 0.9; transform: scale(0.4); }
+  100% { opacity: 0; transform: scale(2.5); }
+}
+
+.patrol-probe-ring {
+  opacity: 0;
+  transform-origin: 0 0;
+  animation: patrol-probe-ring 0.7s ease-out both;
+}
+
+@keyframes patrol-probe-ring {
+  0% { opacity: 0.95; transform: scale(0.4); }
+  100% { opacity: 0; transform: scale(3.8); }
+}
+
+.patrol-signal-bars {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: patrol-bars-pop 0.75s ease-out both;
+}
+
+@keyframes patrol-bars-pop {
+  0% { opacity: 0; transform: scaleY(0.2); }
+  25% { opacity: 1; transform: scaleY(1.15); }
+  80% { opacity: 1; transform: scaleY(1); }
+  100% { opacity: 0; transform: scaleY(0.8); }
+}
+
+.patrol-magnifier-window {
+  opacity: 0;
+  transform-box: view-box;
+  transform-origin: 330px 330px;
+  animation: patrol-magnifier-window 13.6s ease-in-out both;
+}
+
+@keyframes patrol-magnifier-window {
+  0%, 57.8% { opacity: 0; transform: scale(0.35); }
+  60.2%, 85% { opacity: 1; transform: scale(1); }
+  87.5%, 100% { opacity: 0; transform: scale(0.55); }
+}
+
+.patrol-reticle-scan {
+  animation: patrol-reticle 1.7s ease-in-out infinite alternate;
+}
+
+@keyframes patrol-reticle {
+  from { transform: translate(-10px, -6px); }
+  to { transform: translate(10px, 6px); }
+}
+
+.patrol-lens-scanline {
+  animation: patrol-scanline 2.1s linear infinite;
+}
+
+@keyframes patrol-scanline {
+  from { transform: translateY(-60px); }
+  to { transform: translateY(60px); }
+}
+
+/* ---------- 基础关键帧 ---------- */
 @keyframes pet-bob {
   0%,
   100% {
@@ -223,12 +1580,12 @@ body {
 @keyframes pet-twinkle {
   0%,
   100% {
-    transform: scale(0.75);
     opacity: 0.25;
+    transform: scale(0.8);
   }
   50% {
-    transform: scale(1.1);
     opacity: 1;
+    transform: scale(1.1);
   }
 }
 

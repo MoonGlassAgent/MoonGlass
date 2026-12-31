@@ -92,6 +92,7 @@ export interface PostureResidualRiskRow {
   approved: boolean
   approvalRequired: boolean
   evidence?: string[]
+  approval?: { approver: string; rationale: string; approvedAt: string; approverType?: 'human' | 'auto-policy' | 'external-agent' }
 }
 
 export interface PostureConfigCoverpoint {
@@ -387,7 +388,7 @@ export function deriveTriageItems(params: {
 
   const residualBlockerById = new Map<string, PostureBlocker>()
   for (const blocker of view?.blockers ?? []) {
-    if (blocker.kind === 'formal-residual-risk') residualBlockerById.set(blocker.id, blocker)
+    if (blocker.kind === 'formal-residual-risk' || blocker.action?.kind === 'approve-waiver') residualBlockerById.set(blocker.id, blocker)
   }
 
   // ---- 分桶 1：芯片真缺陷（RTL Bug，仅收录当前未闭环/待修的缺陷） ----
@@ -661,7 +662,7 @@ export function deriveBlindSpotItems(params: {
 
   const residualBlockerById = new Map<string, PostureBlocker>()
   for (const blocker of view?.blockers ?? []) {
-    if (blocker.kind === 'formal-residual-risk') residualBlockerById.set(blocker.id, blocker)
+    if (blocker.kind === 'formal-residual-risk' || blocker.action?.kind === 'approve-waiver') residualBlockerById.set(blocker.id, blocker)
   }
 
   const holes = (view?.quality.coverageHoles.length ? view.quality.coverageHoles : state?.coverageHoles) ?? []

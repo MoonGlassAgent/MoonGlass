@@ -84,6 +84,7 @@ export const chat = {
   thinking: 'Agent 思考中…',
   pendingDecisions: '待确认项目：{done}/{total}。完成全部项目后统一发送，Agent 才会继续。',
   submitAllDecisions: '提交全部确认并继续',
+  fillAllRecommended: '填入全部推荐项',
   inputPlaceholderStreaming: 'Agent 回复中…',
   inputPlaceholder: '输入消息，Enter 发送，↑/↓ 回顾历史，Ctrl/Alt/Shift+Enter 换行',
   composerResizeHint: '拖拽调节输入框高度，双击复位',

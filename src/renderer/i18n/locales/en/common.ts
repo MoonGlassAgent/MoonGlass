@@ -16,6 +16,7 @@ export const common: CommonMessages = {
   retry: 'Retry',
   search: 'Search',
   loading: 'Loading…',
+  loadMore: 'Load more ({count} remaining)',
   bootstrapBackground: 'EDA tools and Agent are initializing in the background. Projects and documents are available now.',
   bootstrapDegraded: 'Some background services failed to start. Related features are unavailable: {error}',
   loadFailed: 'Load failed',

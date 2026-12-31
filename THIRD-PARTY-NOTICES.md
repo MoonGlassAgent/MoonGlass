@@ -23,6 +23,6 @@ MoonGlass 第一方代码为独立实现。对第三方名称的引用仅用于�
 
 ### Copyleft 组件源码获取说明
 
-对于随包分发的 GPL / LGPL 组件（Icarus Verilog、GNU Make、Verilator 等），MoonGlass 未对上述开源工具源码做闭源修改，仅按其原版发行源码/官方发布构建并以独立可执行程序随包聚合分发。各组件的许可证原文保存在内置运行时 `license/` 目录中；如需对应版本的完整源码归档，可直接从上方对应版本标签下载，或联系 `moonglassagent@126.com` 获取。
+对于随包分发的 GPL / LGPL 组件（Icarus Verilog、GNU Make、Verilator 等），MoonGlass 未对上述开源工具源码做闭源修改，仅按其原版发行源码/官方发布构建并以独立可执行程序随包聚合分发。各组件的许可证原文保存在内置运行时 `license/` 目录中；如需对应版本的完整源码归档，可直接从上方对应版本标签下载，或联系 `haofeng.iee@gmail.com` 获取。
 
 MoonGlass 仅进行再分发和子进程调用，不改变这些项目各自的许可证、版权及商标归属。

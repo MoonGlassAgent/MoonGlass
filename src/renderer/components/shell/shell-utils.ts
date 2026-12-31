@@ -231,3 +231,52 @@ export function resolveVerifRunIndicator(verifRunData: VerifRunData | null | und
   }
   return { tone: 'idle', pendingDecisions }
 }
+
+function sameStringList(a: readonly string[] | undefined, b: readonly string[] | undefined): boolean {
+  if (a === b) return true
+  if (!a || !b || a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false
+  return true
+}
+
+/** activity 轮询浅比较：字段完全一致时返回 true，供 setState 复用旧引用。 */
+export function sameSessionActivityMap(
+  previous: Record<string, ProjectSessionActivity>,
+  next: Record<string, ProjectSessionActivity>
+): boolean {
+  const keys = Object.keys(previous)
+  if (keys.length !== Object.keys(next).length) return false
+  for (const key of keys) {
+    const a = previous[key]
+    const b = next[key]
+    if (!b || a.hasSession !== b.hasSession || a.running !== b.running) return false
+    if (!sameStringList(a.runningSessions, b.runningSessions) || !sameStringList(a.interrupted, b.interrupted)) return false
+    const pa = a.pendingActions
+    const pb = b.pendingActions
+    if (pa !== pb) {
+      if (!pa || !pb || pa.decisionRequests !== pb.decisionRequests || pa.loopDecisions !== pb.loopDecisions) return false
+      if (!sameStringList(pa.titles, pb.titles)) return false
+    }
+  }
+  return true
+}
+
+/** 左栏会话列表浅比较：覆盖展示与选中态字段，selectedModel 按值比较。 */
+export function sameRailSessionList(a: readonly RailSessionSummary[], b: readonly RailSessionSummary[]): boolean {
+  if (a === b) return true
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i]
+    const y = b[i]
+    if (!y) return false
+    const mx = x.selectedModel
+    const my = y.selectedModel
+    const modelSame = mx === my || Boolean(mx && my && mx.providerId === my.providerId && mx.modelId === my.modelId)
+    if (
+      x.name !== y.name || x.label !== y.label || x.file !== y.file || x.messageCount !== y.messageCount
+      || x.modelLabel !== y.modelLabel || x.isActive !== y.isActive || x.isRunning !== y.isRunning
+      || x.pendingDecisions !== y.pendingDecisions || !modelSame
+    ) return false
+  }
+  return true
+}

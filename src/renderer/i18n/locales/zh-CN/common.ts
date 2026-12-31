@@ -16,6 +16,7 @@ export const common = {
   retry: '重试',
   search: '搜索',
   loading: '加载中…',
+  loadMore: '加载更多（剩余 {count} 条）',
   bootstrapBackground: '正在后台初始化 EDA 工具链与 Agent，项目浏览和文档查看已可用',
   bootstrapDegraded: '部分后台服务未能启动，相关功能暂不可用：{error}',
   loadFailed: '加载失败',

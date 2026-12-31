@@ -21,7 +21,9 @@
 
 import type {
   RunLoopForecast,
+  VerifDecisionPolicy,
   VerifRunClosurePlan,
+  VerifRunDecisionApproval,
   VerifRunLoopBeatEntry,
   VerifRunLoopBudget,
   VerifRunLoopCurrent,
@@ -64,6 +66,7 @@ export interface VerifRunDecisionEntryView {
   evidenceRefs: string[]
   status: VerifRunDecisionStatus
   outcome: VerifRunDecisionOutcome | null
+  approval?: VerifRunDecisionApproval
 }
 
 /** 决策账本滚动上限（§9.2：≤100 条） */
@@ -175,8 +178,13 @@ export function normalizeRunLoopLedger(raw: unknown): VerifRunLoopLedger | null 
     // 战略层 closurePlan（可选字段）：无计划/损坏归一为 undefined（shared 类型口径），读取处 ?? null
     closurePlan: normalizeRunLoopClosurePlan(data.closurePlan) ?? undefined,
     // 战略层进展预测（可选字段）：结构由 shared RunLoopForecast 约束，缺省/损坏归一为 undefined
-    forecast: normalizeRunLoopForecast(data.forecast) ?? undefined
+    forecast: normalizeRunLoopForecast(data.forecast) ?? undefined,
+    ...(normalizeDecisionPolicy(data.decisionPolicy) ? { decisionPolicy: normalizeDecisionPolicy(data.decisionPolicy) } : {})
   }
+}
+
+function normalizeDecisionPolicy(value: unknown): VerifDecisionPolicy | undefined {
+  return value === 'smart-default' || value === 'advisor' ? value : undefined
 }
 
 /** forecast（战略层）归一化：缺失/损坏返回 null；数值字段非法一律 null，非法 binding/confidence 回落。 */
@@ -236,6 +244,24 @@ function normalizeDecisionAction(value: unknown): VerifRunDecisionActionView {
   }
 }
 
+function normalizeDecisionApproval(value: unknown): VerifRunDecisionApproval | undefined {
+  const item = asRecord(value)
+  if (!item) return undefined
+  const actorType = item.actorType === 'human' || item.actorType === 'auto-policy' || item.actorType === 'external-agent' || item.actorType === 'rule' ? item.actorType : null
+  if (!actorType) return undefined
+  const policyMode = normalizeDecisionPolicy(item.policyMode)
+  return {
+    actorType,
+    actor: asString(item.actor ?? item.actorLabel),
+    ...(typeof item.ruleId === 'string' ? { ruleId: item.ruleId } : {}),
+    ...(typeof item.dedupeKey === 'string' ? { dedupeKey: item.dedupeKey } : {}),
+    decidedAt: asString(item.decidedAt),
+    ...(typeof item.revokedAt === 'string' ? { revokedAt: item.revokedAt } : {}),
+    ...(typeof item.revokedBy === 'string' ? { revokedBy: item.revokedBy } : {}),
+    ...(policyMode ? { policyMode } : {})
+  }
+}
+
 /** decision-ledger.json 归一化；接受账本对象或裸 decisions 数组，坏条目丢弃，滚动 ≤100 条。 */
 export function normalizeDecisionLedger(raw: unknown): VerifRunDecisionEntryView[] {
   const list = Array.isArray(raw) ? raw : (Array.isArray(asRecord(raw)?.decisions) ? asRecord(raw)?.decisions as unknown[] : [])
@@ -252,7 +278,8 @@ export function normalizeDecisionLedger(raw: unknown): VerifRunDecisionEntryView
       humanSummary: asString(item.humanSummary) || undefined,
       evidenceRefs: asStringArray(item.evidenceRefs),
       status: normalizeDecisionStatus(item.status),
-      outcome: normalizeDecisionOutcome(item.outcome)
+      outcome: normalizeDecisionOutcome(item.outcome),
+      ...(normalizeDecisionApproval(item.approval) ? { approval: normalizeDecisionApproval(item.approval) } : {})
     }))
     .slice(0, VERIF_RUN_DECISIONS_LIMIT)
 }

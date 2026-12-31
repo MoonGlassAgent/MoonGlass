@@ -1,19 +1,30 @@
+import { createElement, lazy, Suspense, type ComponentType, type LazyExoticComponent } from 'react'
 import { PHASE_ORDER, type Phase } from '@shared/types'
-import type { RegisteredUiPlugin } from '../types'
+import { t } from '../../i18n'
+import type { PluginPanelProps, RegisteredUiPlugin } from '../types'
 import { pluginRegistry } from '../registry'
-import { DesignBrowserPlugin } from './DesignBrowserPlugin'
-import { VerificationPosturePlugin } from './VerificationPosturePlugin'
-import { FilesPluginPanel } from './FilesPlugin'
-import { VerifRunPluginPanel } from './VerifRunPlugin'
-import { FlowBoardPlugin } from './FlowBoardPlugin'
-import { ProjectDashboardPlugin } from './ProjectDashboardPlugin'
 import { DesignBrowserInlineCard, FlowBoardInlineCard, VerifPostureInlineCard } from './inlineCards'
-import {
-  IpLibraryPluginPanel,
-  KnowledgePluginPanel,
-  ProcessLibrariesPluginPanel,
-  ScriptsPluginPanel
-} from './GlobalAssetPlugins'
+
+const LazyFilesPanel = lazy(() => import('./FilesPlugin').then((module) => ({ default: module.FilesPluginPanel })))
+const LazyVerifRunPanel = lazy(() => import('./VerifRunPlugin').then((module) => ({ default: module.VerifRunPluginPanel })))
+const LazyFlowBoardPanel = lazy(() => import('./FlowBoardPlugin').then((module) => ({ default: module.FlowBoardPlugin })))
+const LazyProjectDashboardPanel = lazy(() => import('./ProjectDashboardPlugin').then((module) => ({ default: module.ProjectDashboardPlugin })))
+const LazyVerificationPosturePanel = lazy(() => import('./VerificationPosturePlugin').then((module) => ({ default: module.VerificationPosturePlugin })))
+const LazyDesignBrowserPanel = lazy(() => import('./DesignBrowserPlugin').then((module) => ({ default: module.DesignBrowserPlugin })))
+const LazyIpLibraryPanel = lazy(() => import('./GlobalAssetPlugins').then((module) => ({ default: module.IpLibraryPluginPanel })))
+const LazyProcessLibrariesPanel = lazy(() => import('./GlobalAssetPlugins').then((module) => ({ default: module.ProcessLibrariesPluginPanel })))
+const LazyKnowledgePanel = lazy(() => import('./GlobalAssetPlugins').then((module) => ({ default: module.KnowledgePluginPanel })))
+const LazyScriptsPanel = lazy(() => import('./GlobalAssetPlugins').then((module) => ({ default: module.ScriptsPluginPanel })))
+
+function withPanelSuspense(component: LazyExoticComponent<ComponentType<PluginPanelProps>>): ComponentType<PluginPanelProps> {
+  return function BuiltinPanelBoundary(props: PluginPanelProps): React.JSX.Element {
+    return createElement(
+      Suspense,
+      { fallback: createElement('div', { className: 'flex h-full items-center justify-center p-6 text-xs text-muted' }, t('common.loading')) },
+      createElement(component, props)
+    )
+  }
+}
 import {
   BUILTIN_PLUGIN_IDS,
   GLOBAL_ASSET_PLUGIN_IDS,
@@ -48,7 +59,7 @@ function createBuiltinPlugins(): RegisteredUiPlugin[] {
         handledEntityKinds: ['file'],
         order: 10
       },
-      Panel: FilesPluginPanel,
+      Panel: withPanelSuspense(LazyFilesPanel),
       commands: [{
         id: 'files.open-panel',
         titleKey: 'workbenchShell.ambient.files',
@@ -73,7 +84,7 @@ function createBuiltinPlugins(): RegisteredUiPlugin[] {
         recommendedPhases: ['VERIF'],
         order: 20
       },
-      Panel: VerifRunPluginPanel,
+      Panel: withPanelSuspense(LazyVerifRunPanel),
       commands: [{
         id: 'verifRun.open-panel',
         titleKey: 'workbenchShell.ambient.verifRun',
@@ -98,7 +109,7 @@ function createBuiltinPlugins(): RegisteredUiPlugin[] {
         handledEntityKinds: ['board-task'],
         order: 30
       },
-      Panel: FlowBoardPlugin,
+      Panel: withPanelSuspense(LazyFlowBoardPanel),
       InlineCard: FlowBoardInlineCard,
       commands: [{
         id: 'flowBoard.open-panel',
@@ -123,7 +134,7 @@ function createBuiltinPlugins(): RegisteredUiPlugin[] {
         recommendedPhases: [...PHASE_ORDER],
         order: 40
       },
-      Panel: ProjectDashboardPlugin,
+      Panel: withPanelSuspense(LazyProjectDashboardPanel),
       commands: [{
         id: 'projectDashboard.open-panel',
         titleKey: 'workbenchShell.ambient.dashboard',
@@ -148,7 +159,7 @@ function createBuiltinPlugins(): RegisteredUiPlugin[] {
         handledEntityKinds: ['verif-blocker', 'verif-case'],
         order: 50
       },
-      Panel: VerificationPosturePlugin,
+      Panel: withPanelSuspense(LazyVerificationPosturePanel),
       InlineCard: VerifPostureInlineCard,
       commands: [{
         id: 'verifPosture.open-panel',
@@ -174,7 +185,7 @@ function createBuiltinPlugins(): RegisteredUiPlugin[] {
         handledEntityKinds: ['rtl-instance', 'rtl-signal'],
         order: 60
       },
-      Panel: DesignBrowserPlugin,
+      Panel: withPanelSuspense(LazyDesignBrowserPanel),
       InlineCard: DesignBrowserInlineCard,
       commands: [{
         id: 'designBrowser.open-panel',
@@ -198,7 +209,7 @@ function createBuiltinPlugins(): RegisteredUiPlugin[] {
         defaultEnabled: true,
         order: 100
       },
-      Panel: IpLibraryPluginPanel
+      Panel: withPanelSuspense(LazyIpLibraryPanel)
     },
     {
       manifest: {
@@ -213,7 +224,7 @@ function createBuiltinPlugins(): RegisteredUiPlugin[] {
         defaultEnabled: true,
         order: 110
       },
-      Panel: ProcessLibrariesPluginPanel
+      Panel: withPanelSuspense(LazyProcessLibrariesPanel)
     },
     {
       manifest: {
@@ -228,7 +239,7 @@ function createBuiltinPlugins(): RegisteredUiPlugin[] {
         defaultEnabled: true,
         order: 120
       },
-      Panel: KnowledgePluginPanel
+      Panel: withPanelSuspense(LazyKnowledgePanel)
     },
     {
       manifest: {
@@ -243,7 +254,7 @@ function createBuiltinPlugins(): RegisteredUiPlugin[] {
         defaultEnabled: true,
         order: 130
       },
-      Panel: ScriptsPluginPanel
+      Panel: withPanelSuspense(LazyScriptsPanel)
     }
   ]
 }

@@ -31,7 +31,7 @@ MoonGlass 采用 **PolyForm Noncommercial License 1.0.0** 公开源代码。个�
 
 ## 4. 联系方式
 
-- 商务授权与定制开发：`moonglassagent@126.com`
+- 商务授权与定制开发：`haofeng.iee@gmail.com`
 - 邮件主题建议：`MoonGlass 商用授权咨询 - 公司/团队名称`
 
 ---
@@ -44,4 +44,4 @@ Reference plans: Community is free for eligible noncommercial use; Professional 
 
 Users retain ownership of their lawful inputs and design outputs. Embedded MoonGlass code or templates remain subject to the applicable MoonGlass license, and third-party components remain subject to their own terms.
 
-Commercial contact: `moonglassagent@126.com`. If the Chinese and English texts conflict, the Chinese text prevails.
+Commercial contact: `haofeng.iee@gmail.com`. If the Chinese and English texts conflict, the Chinese text prevails.

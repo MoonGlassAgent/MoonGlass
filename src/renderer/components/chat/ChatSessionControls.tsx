@@ -1,11 +1,18 @@
+import { createContext, memo, useContext } from 'react'
 import { LoaderCircle, Minimize2, MoreHorizontal, RotateCcw, Ruler } from 'lucide-react'
 import { t } from '../../i18n'
 import { formatTokens, statsTitle } from './chat-utils.ts'
 import type { ChatPanelController } from './useChatPanelController.ts'
 import { resolveContextUsageTone, shouldShowContextHealth } from '../shell/shell-utils.ts'
 
+/** 由 Provider 下发控制器，使传给 ChatComposer 的 controls JSX 元素引用保持模块级稳定。 */
+export const ChatSessionControlsContext = createContext<ChatPanelController | null>(null)
+
 /** 收口到 ChatComposer 底部控制行的模型切换、上下文占用与「···」会话菜单（替代旧 ChatToolbar） */
-export function ChatSessionControls({ c }: { c: ChatPanelController }): React.JSX.Element {
+export const ChatSessionControls = memo(function ChatSessionControls({ c: propC }: { c?: ChatPanelController }): React.JSX.Element {
+  const contextC = useContext(ChatSessionControlsContext)
+  const c = propC ?? contextC
+  if (!c) throw new Error('ChatSessionControls 缺少会话控制器上下文')
   const {
     sessionInfo, streaming, aborting, providers, ensuring, sessionStats, sessionMenuOpen, setSessionMenuOpen,
     sessionActionBusy, modelSwitchBusy, contextLimitEditing, setContextLimitEditing, contextLimitDraft,
@@ -213,4 +220,4 @@ export function ChatSessionControls({ c }: { c: ChatPanelController }): React.JS
       </div>
     </>
   )
-}
+})

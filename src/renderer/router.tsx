@@ -12,6 +12,7 @@ import {
 } from '@tanstack/react-router'
 import { WorkbenchShell } from './layouts/WorkbenchShell'
 import { ConversationStage } from './components/shell/ConversationStage'
+import { LAST_PROJECT_STORAGE_KEY } from './components/shell/shell-utils'
 
 const DesignBrowserPage = lazyRouteComponent(() => import('./pages/DesignBrowserPage'), 'DesignBrowserPage')
 const VerificationPosturePage = lazyRouteComponent(() => import('./pages/VerificationPosturePage'), 'VerificationPosturePage')
@@ -128,6 +129,18 @@ const routeTree = rootRoute.addChildren([
   settingsRoute,
   informationRoute
 ])
+
+// 启动直达上次打开的工作区：在 hash history 初始化前一次性写入初始 hash，
+// 避免先渲染欢迎页再二次跳转、或首屏 effect 同步导航被 router 初始 load 覆盖。
+if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+  const currentPath = window.location.hash.replace(/^#/, '') || '/'
+  if (currentPath === '/') {
+    const lastProjectId = localStorage.getItem(LAST_PROJECT_STORAGE_KEY)?.trim()
+    if (lastProjectId && /^[A-Za-z0-9_-]+$/.test(lastProjectId)) {
+      window.history.replaceState(window.history.state, '', `#/workspace/${encodeURIComponent(lastProjectId)}`)
+    }
+  }
+}
 
 export const router = createRouter({ routeTree, history: createHashHistory() })
 

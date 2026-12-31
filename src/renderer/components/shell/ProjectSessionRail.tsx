@@ -31,6 +31,8 @@ import {
   partitionProjectSessions,
   pendingActionCount,
   resolveProjectIndicatorTone,
+  sameRailSessionList,
+  sameSessionActivityMap,
   resolveVerifRunIndicator
 } from './shell-utils'
 
@@ -95,7 +97,7 @@ export function ProjectSessionRail(): React.JSX.Element {
     let cancelled = false
     const load = async (): Promise<void> => {
       const next = await window.moonglass.agent.getSessionActivity().catch(() => null)
-      if (!cancelled && next) setActivity(next)
+      if (!cancelled && next) setActivity((previous) => sameSessionActivityMap(previous, next) ? previous : next)
     }
     void load()
     const timer = window.setInterval(() => void load(), 3_000)
@@ -111,7 +113,9 @@ export function ProjectSessionRail(): React.JSX.Element {
     try {
       const list = (await window.moonglass.agent.listSessions(expandedProject.id)) as RailSessionSummary[]
       const partitioned = partitionProjectSessions(list, expandedPhase)
-      setSessionState({ key: `${expandedProject.id}:${expandedPhase}`, items: [...partitioned.user, ...partitioned.system] })
+      const key = `${expandedProject.id}:${expandedPhase}`
+      const items = [...partitioned.user, ...partitioned.system]
+      setSessionState((previous) => previous.key === key && sameRailSessionList(previous.items, items) ? previous : { key, items })
     } catch {
       // 保留已有列表，避免轮询失败闪烁
     }
@@ -159,13 +163,21 @@ export function ProjectSessionRail(): React.JSX.Element {
   const handleSelectSession = async (session: RailSessionSummary, projectId: string, _phase: Phase): Promise<void> => {
     if (busySession) return
     setBusySession(true)
+    openChatStage(projectId)
+    // 会话列表刷新后台并行执行，不阻塞目标会话展示，失败也不回滚已切换会话
+    void refreshSessions().catch(() => undefined)
     try {
-      openChatStage(projectId)
-      if (activeProjectId !== projectId || sessionInfo?.projectId !== projectId) {
-        await ensureChat(projectId)
+      if (sessionInfo?.projectId !== projectId) {
+        if (session.isActive) {
+          await ensureChat(projectId)
+        } else {
+          // 跨项目非活跃会话需先确保目标项目有前台会话进程，再切到指定会话（内部单飞历史加载）
+          await ensureChat(projectId)
+          await switchSession(session.name, projectId)
+        }
+      } else if (!session.isActive) {
+        await switchSession(session.name, projectId)
       }
-      if (!session.isActive) await switchSession(session.name, projectId)
-      await refreshSessions()
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error))
     } finally {

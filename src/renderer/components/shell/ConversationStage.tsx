@@ -1,7 +1,6 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from '../../i18n'
-import { useAppStore } from '../../store/appStore'
 
 import { ChatPanel } from '../ChatPanel'
 import { VerifRunTab } from '../workspace/VerifRunTab'
@@ -15,20 +14,28 @@ export function ConversationStage(): React.JSX.Element | null {
   const navigate = useNavigate()
   const { workflow, mode, pathname, isDsh, stageView, openProject, openWelcome, openChatStage } = useWorkbenchShell()
   const restoredRef = useRef(false)
+  const shouldShowVerifStage = mode === 'project' && workflow.project?.currentPhase === 'VERIF' && stageView === 'verifrun'
+  const isVerifProject = mode === 'project' && workflow.project?.currentPhase === 'VERIF'
+  const [verifStageMounted, setVerifStageMounted] = useState(shouldShowVerifStage)
+
+  // 首屏默认聊天视图时延后挂载隐藏态 VerifRunTab（切到验证页立即挂载；挂载后仍 CSS 切换保留状态）
+  useEffect(() => {
+    if (shouldShowVerifStage) {
+      setVerifStageMounted(true)
+      return undefined
+    }
+    if (verifStageMounted || !isVerifProject) return undefined
+    const timer = setTimeout(() => setVerifStageMounted(true), 1_500)
+    return () => clearTimeout(timer)
+  }, [shouldShowVerifStage, verifStageMounted, isVerifProject])
 
   useEffect(() => {
     if (restoredRef.current || pathname !== '/' || mode !== 'welcome') return
     restoredRef.current = true
-    const restore = async (): Promise<void> => {
-      let list = useAppStore.getState().projects
-      if (list.length === 0) {
-        await useAppStore.getState().refreshProjects().catch(() => undefined)
-        list = useAppStore.getState().projects
-      }
-      const lastId = localStorage.getItem(LAST_PROJECT_STORAGE_KEY)
-      if (lastId && list.some((project) => project.id === lastId)) openProject(lastId)
-    }
-    void restore()
+    // 直接恢复上次打开的项目，不再先串行等待 project.list 全量列表；
+    // 项目存在性由 useProjectWorkflow 的 project.get 立即核验，无效 id 走原有项目不存在兜底页
+    const lastId = localStorage.getItem(LAST_PROJECT_STORAGE_KEY)
+    if (lastId) openProject(lastId)
   }, [mode, openProject, pathname])
 
   useEffect(() => {
@@ -65,7 +72,7 @@ export function ConversationStage(): React.JSX.Element | null {
             onLoopDecision={workflow.handleRunLoopDecide}
           />
         </div>
-        {isVerif && (
+        {isVerif && verifStageMounted && (
           <div className={showVerifRunStage ? 'h-full min-h-0 bg-canvas' : 'hidden'} data-testid="workspace-verifrun-stage">
             <VerifRunTab c={readyWorkflow} onSwitchToChat={() => openChatStage(project.id)} />
           </div>

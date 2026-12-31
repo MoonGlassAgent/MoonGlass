@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { memo, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import DOMPurify from 'dompurify'
 import { Code2, Eye, Maximize2, RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-react'
@@ -15,6 +15,61 @@ function loadMermaid(): Promise<MermaidModule> {
     mermaidPromise = import('mermaid').then((mod) => mod.default)
   }
   return mermaidPromise
+}
+
+export class SvgLruCache {
+  private readonly entries = new Map<string, { svg: string; weight: number }>()
+  private weight = 0
+
+  constructor(
+    private readonly maxEntries = 50,
+    private readonly maxWeight = 8 * 1024 * 1024
+  ) {}
+
+  get(key: string): string | undefined {
+    const entry = this.entries.get(key)
+    if (!entry) return undefined
+    this.entries.delete(key)
+    this.entries.set(key, entry)
+    return entry.svg
+  }
+
+  set(key: string, svg: string): void {
+    const weight = key.length + svg.length * 2
+    if (weight > this.maxWeight) return
+    const old = this.entries.get(key)
+    if (old) {
+      this.entries.delete(key)
+      this.weight -= old.weight
+    }
+    this.entries.set(key, { svg, weight })
+    this.weight += weight
+    while (this.entries.size > this.maxEntries || this.weight > this.maxWeight) {
+      const oldest = this.entries.keys().next().value as string | undefined
+      if (!oldest) break
+      this.weight -= this.entries.get(oldest)!.weight
+      this.entries.delete(oldest)
+    }
+  }
+
+  clear(): void {
+    this.entries.clear()
+    this.weight = 0
+  }
+}
+
+const mermaidSvgCache = new SvgLruCache(50, 8 * 1024 * 1024)
+
+function mermaidCacheKey(code: string, dark: boolean): string {
+  return `${dark ? 'dark' : 'light'}\n${code}`
+}
+
+export function readCachedMermaidSvg(code: string, dark: boolean): string | undefined {
+  return mermaidSvgCache.get(mermaidCacheKey(code, dark))
+}
+
+function rememberMermaidSvg(code: string, dark: boolean, svg: string): void {
+  mermaidSvgCache.set(mermaidCacheKey(code, dark), svg)
 }
 
 function readIsDarkMode(): boolean {
@@ -57,10 +112,10 @@ function renderMermaidSvg(code: string, dark: boolean): Promise<string> {
   return job
 }
 
-export function MermaidDiagram({ code }: { code: string }): React.JSX.Element {
+export const MermaidDiagram = memo(function MermaidDiagram({ code }: { code: string }): React.JSX.Element {
   const { t } = useTranslation()
   const [dark, setDark] = useState<boolean>(() => readIsDarkMode())
-  const [svg, setSvg] = useState<string | null>(null)
+  const [svg, setSvg] = useState<string | null>(() => readCachedMermaidSvg(code, readIsDarkMode()) ?? null)
   const [error, setError] = useState<string | null>(null)
   const [showSource, setShowSource] = useState(false)
   const [scale, setScale] = useState(1)
@@ -88,11 +143,18 @@ export function MermaidDiagram({ code }: { code: string }): React.JSX.Element {
   }, [fullscreen])
 
   useEffect(() => {
+    const cached = readCachedMermaidSvg(code, dark)
+    if (cached !== undefined) {
+      setError(null)
+      setSvg(cached)
+      return
+    }
     let cancelled = false
     setError(null)
     void renderMermaidSvg(code, dark)
       .then((rendered) => {
         if (cancelled) return
+        rememberMermaidSvg(code, dark, rendered)
         setSvg(rendered)
       })
       .catch((err) => {
@@ -252,4 +314,4 @@ export function MermaidDiagram({ code }: { code: string }): React.JSX.Element {
       )}
     </div>
   )
-}
+})

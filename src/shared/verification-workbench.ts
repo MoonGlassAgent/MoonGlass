@@ -125,7 +125,7 @@ export function buildVerificationWorkbench(
   }
   // synthesis 通道条款照常追踪，但验收在 SYNTH 阶段，不计入 VERIF 完备性分母（与引擎口径一致）
   const relevant = rows(mapping.clauses).filter((clause) => {
-    if (clause.channel === 'synthesis') { clauses.synthesis += 1; return false }
+    if (clause.channel === 'synthesis' || clause.acceptancePhase === 'SYNTH') { clauses.synthesis += 1; return false }
     return clause.clauseKind !== 'documentary' && clause.status !== 'DOCUMENTARY'
   })
   const refs = workbenchEvidenceRefs(raw)

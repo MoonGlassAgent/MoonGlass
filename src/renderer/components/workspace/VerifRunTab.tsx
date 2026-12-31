@@ -30,6 +30,7 @@ export function VerifRunTab({
     <div className="h-full overflow-y-auto bg-canvas p-4">
       <div className="mx-auto max-w-6xl space-y-3.5">
         <RunLoopCard
+          projectId={project.id}
           runLoop={verifRunData?.runLoop ?? null}
           decisions={verifRunData?.decisions ?? []}
           forecast={verifRunData?.runLoop?.forecast ?? null}

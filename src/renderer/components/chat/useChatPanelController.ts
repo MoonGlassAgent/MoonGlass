@@ -49,6 +49,7 @@ export function useChatPanelController({ projectId, phase }: { projectId: string
   const [contextLimitError, setContextLimitError] = useState('')
   const bottomRef = useRef<HTMLDivElement>(null)
   const messagesScrollRef = useRef<HTMLDivElement>(null)
+  const messagesContentRef = useRef<HTMLDivElement>(null)
   const isNearBottomRef = useRef(true)
 
   useEffect(() => {
@@ -81,7 +82,20 @@ export function useChatPanelController({ projectId, phase }: { projectId: string
   useEffect(() => {
     const container = messagesScrollRef.current
     if (container && isNearBottomRef.current) container.scrollTop = container.scrollHeight
-  }, [messages])
+  }, [messages.length, historyLimit, sessionInfo?.sessionName])
+
+  useEffect(() => {
+    const container = messagesScrollRef.current
+    const content = messagesContentRef.current
+    if (!container || !content || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => {
+      if (!isNearBottomRef.current) return
+      const maxTop = container.scrollHeight - container.clientHeight
+      if (maxTop > 0 && maxTop - container.scrollTop > 1) container.scrollTop = maxTop
+    })
+    observer.observe(content)
+    return () => observer.disconnect()
+  }, [projectId, sessionInfo?.sessionName])
 
   const refreshSessionStats = useCallback(async (): Promise<void> => {
     if (!sessionInfo?.providersReady) {
@@ -138,6 +152,22 @@ export function useChatPanelController({ projectId, phase }: { projectId: string
   const selectedModelAvailable = sessionInfo?.selectedModel
     ? providers.some((provider) => provider.id === sessionInfo.selectedModel?.providerId && provider.models.includes(sessionInfo.selectedModel.modelId))
     : false
+
+  /** 多卡辅助：把所有“单选且唯一推荐”的卡草稿直接填为推荐项（仍需用户点提交全部确认） */
+  const fillAllRecommendedDecisions = (): void => {
+    if (streaming) return
+    setDecisionDrafts((current) => {
+      const next = { ...current }
+      for (const request of pendingDecisions) {
+        if (decisionResponses.has(request.id) || request.mode !== 'single') continue
+        const recommended = request.options.filter((option) => option.recommended)
+        if (recommended.length !== 1 || !recommended[0]) continue
+        next[request.id] = { selectedIds: [recommended[0].id], customText: current[request.id]?.customText ?? '' }
+      }
+      return next
+    })
+  }
+  const canFillRecommended = pendingDecisions.length > 1 && pendingDecisions.some((request) => request.mode === 'single' && request.options.filter((option) => option.recommended).length === 1)
 
   const submitAllDecisions = (): void => {
     if (!allDecisionsReady || streaming) return
@@ -235,6 +265,6 @@ export function useChatPanelController({ projectId, phase }: { projectId: string
       setModelSwitchBusy(false)
     }
   }
-  return { t, sessionInfo, messages, streaming, aborting, abort, send, inputHistory, historyLimit, setHistoryLimit, composerHeight, setComposerHeight, providers, providerHint, ensuring, decisionDrafts, sessionStats, sessionMenuOpen, setSessionMenuOpen, sessionActionBusy, modelSwitchBusy, contextLimitEditing, setContextLimitEditing, contextLimitDraft, setContextLimitDraft, contextLimitError, setContextLimitError, bottomRef, messagesScrollRef, isNearBottomRef, handleDecisionDraft, decisionResponses, pendingDecisions, pendingDecisionIds, visibleMessages, completedDraftCount, allDecisionsReady, scrollToPending, selectedModelValue, selectedModelAvailable, submitAllDecisions, handleCompactSession, handleRestartSessionFresh, handleFinishAndStartTask, handleSetContextLimit, submitContextLimit, handleModelChange } as const
+  return { t, sessionInfo, messages, streaming, aborting, abort, send, inputHistory, historyLimit, setHistoryLimit, composerHeight, setComposerHeight, providers, providerHint, ensuring, decisionDrafts, sessionStats, sessionMenuOpen, setSessionMenuOpen, sessionActionBusy, modelSwitchBusy, contextLimitEditing, setContextLimitEditing, contextLimitDraft, setContextLimitDraft, contextLimitError, setContextLimitError, bottomRef, messagesScrollRef, messagesContentRef, isNearBottomRef, handleDecisionDraft, decisionResponses, pendingDecisions, pendingDecisionIds, visibleMessages, completedDraftCount, allDecisionsReady, scrollToPending, selectedModelValue, selectedModelAvailable, submitAllDecisions, fillAllRecommendedDecisions, canFillRecommended, handleCompactSession, handleRestartSessionFresh, handleFinishAndStartTask, handleSetContextLimit, submitContextLimit, handleModelChange } as const
 }
 export type ChatPanelController = ReturnType<typeof useChatPanelController>

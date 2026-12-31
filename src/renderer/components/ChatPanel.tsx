@@ -4,10 +4,12 @@ import type { VerifRunDecisionEntryView } from './verif-run'
 import { phaseLabel, useTranslation } from '../i18n'
 import { ChatMessageList } from './chat/ChatMessageList.tsx'
 import { ChatComposer } from './chat/ChatComposer.tsx'
-import { ChatSessionControls } from './chat/ChatSessionControls.tsx'
+import { ChatSessionControls, ChatSessionControlsContext } from './chat/ChatSessionControls.tsx'
 import { useChatPanelController } from './chat/useChatPanelController.ts'
 export { SessionTabs } from './chat/SessionTabs.tsx'
 export { BatchSessionPeek } from './chat/BatchSessionPeek.tsx'
+
+const STABLE_CHAT_CONTROLS = <ChatSessionControls />
 
 interface ChatPanelProps {
   projectId: string
@@ -38,19 +40,21 @@ export function ChatPanel({ projectId, phase, loopDecisions, onLoopDecision }: C
     )
   }
   return (
-    <div className="chat-surface flex h-full min-h-0 flex-col bg-canvas">
-      <ChatMessageList phase={phase} loopDecisions={loopDecisions} onLoopDecision={onLoopDecision} c={c} />
-      <ChatComposer
-        history={c.inputHistory}
-        disabled={c.streaming}
-        aborting={c.aborting}
-        resetKey={`${projectId}:${c.sessionInfo?.sessionName ?? ''}`}
-        onSend={c.send}
-        onAbort={c.abort}
-        composerHeight={c.composerHeight}
-        setComposerHeight={c.setComposerHeight}
-        controls={<ChatSessionControls c={c} />}
-      />
-    </div>
+    <ChatSessionControlsContext.Provider value={c}>
+      <div className="chat-surface flex h-full min-h-0 flex-col bg-canvas">
+        <ChatMessageList phase={phase} loopDecisions={loopDecisions} onLoopDecision={onLoopDecision} c={c} />
+        <ChatComposer
+          history={c.inputHistory}
+          disabled={c.streaming}
+          aborting={c.aborting}
+          resetKey={`${projectId}:${c.sessionInfo?.sessionName ?? ''}`}
+          onSend={c.send}
+          onAbort={c.abort}
+          composerHeight={c.composerHeight}
+          setComposerHeight={c.setComposerHeight}
+          controls={STABLE_CHAT_CONTROLS}
+        />
+      </div>
+    </ChatSessionControlsContext.Provider>
   )
 }

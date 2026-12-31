@@ -97,7 +97,7 @@ import type {
   PiChatStateSnapshot,
   PiChatWorkbenchChangedPayload
 } from './pi-chat'
-import type { PetContextMenuLabels, PetState } from './pet'
+import type { PetContextMenuLabels, PetState, PetTrickEvent, PetTrickId } from './pet'
 import type {
   ExternalPluginRecord,
   PluginPackageDirEntry,
@@ -295,8 +295,11 @@ export const IPC = {
   },
   Posture: {
     View: 'posture:view',
+    GetPanelData: 'posture:get-panel-data',
     Refresh: 'posture:refresh',
-    ApproveResidualRisk: 'posture:approve-residual-risk'
+    ApproveResidualRisk: 'posture:approve-residual-risk',
+    RevokeApproval: 'posture:revoke-approval',
+    ApproveScenarioWaiver: 'posture:approve-scenario-waiver'
   },
   Phase: {
     Advance: 'phase:advance',
@@ -402,6 +405,8 @@ export const IPC = {
     RestartSessionFresh: 'agent:restart-session-fresh',
     /** 主进程 → 渲染进程的事件推送通道（send，非 invoke） */
     Event: 'agent:event',
+    /** 流式事件有序批次信封（AgentEventPayload[]），preload 内展开分发保持 onEvent 契约不变 */
+    EventBatch: 'agent:event-batch',
     ListSessions: 'agent:list-sessions',
     SwitchSession: 'agent:switch-session',
     CloseSession: 'agent:close-session',
@@ -420,6 +425,10 @@ export const IPC = {
     StopVerifRunLoop: 'agent:stop-verif-run-loop',
     /** 循环决策层（批 3，§3.3）：工程师对挂起决策给出批准/否决；决策账本 verification/results/decision-ledger.json */
     DecideVerifRunDecision: 'agent:decide-verif-run-decision',
+    GetVerifAutonomyPolicy: 'agent:get-verif-autonomy-policy',
+    SetVerifAutonomyPolicy: 'agent:set-verif-autonomy-policy',
+    ListAutoDecisions: 'agent:list-auto-decisions',
+    RevokeAutoDecision: 'agent:revoke-auto-decision',
     /** 模块级轻量 UT（MODULE-UT）：发起指定模块的独立 UT 会话；锁账本 verification/results/ut-sessions.json */
     StartModuleUt: 'agent:start-module-ut',
     /** 主进程托管子 Agent：列举当前项目的子 Agent 实例（含运行中与已完成） */
@@ -522,7 +531,13 @@ export const IPC = {
     /** 将宠物重置回主显示器右下角 */
     ResetPosition: 'pet:reset-position',
     /** 主进程 → 宠物窗口：让宠物说一句话（send，非 invoke） */
-    SayLine: 'pet:say-line'
+    SayLine: 'pet:say-line',
+    /** 宠物渲染端 → 主进程：请求播放整活动作（支持 'random'） */
+    StartTrick: 'pet:start-trick',
+    /** 主进程 → 宠物窗口：开始播放整活动作（send，非 invoke） */
+    PlayTrick: 'pet:play-trick',
+    /** 主进程 → 宠物窗口：打断并停止整活动作（send，非 invoke） */
+    StopTrick: 'pet:stop-trick'
   },
   Plugin: {
     List: 'plugin:list',
@@ -597,6 +612,12 @@ export interface MoonGlassApi {
     resetPosition(): Promise<void>
     /** 订阅"说句话"指令，返回退订函数 */
     onSayLine(cb: (line?: string) => void): () => void
+    /** 请求播放一个互动动作（'random' 由主进程随机挑选） */
+    playTrick(trick: PetTrickId | 'random'): Promise<void>
+    /** 订阅开始播放动作指令，返回退订函数 */
+    onPlayTrick(cb: (event: PetTrickEvent) => void): () => void
+    /** 订阅动作被打断指令，返回退订函数 */
+    onStopTrick(cb: () => void): () => void
   }
   license?: {
     getStatus(): Promise<LicenseStatus>
@@ -659,8 +680,12 @@ export interface MoonGlassApi {
   }
   posture: {
     view(projectId: string): Promise<PostureView>
+    /** 可选聚合接口：一次 IPC 返回 view、runStatus 与面板全部结构化 JSON；未提供时调用方回退旧接口 */
+    getPanelData?(projectId: string, options?: { refresh?: boolean }): Promise<import('./types/moonglass').PosturePanelData>
     refresh(projectId: string): Promise<PostureView>
     approveResidualRisk(projectId: string, input: { riskId: string; approver: string; rationale: string }): Promise<PostureView>
+    revokeApproval?(projectId: string, riskId: string, options?: { reason?: string }): Promise<PostureView>
+    approveScenarioWaiver?(projectId: string, input: { scenarioId: string; approver: string; rationale: string }): Promise<PostureView>
   }
   phase: {
     /** 推进阶段（默认 Error 级失败阻断；blockOnIssues=true 时任何未通过项均先阻断，
@@ -827,6 +852,11 @@ export interface MoonGlassApi {
     /** 循环决策层（批 3，§3.3）：工程师对挂起的 LLM 提案给出批准/否决，可附修改后的指令；
      *  批准后循环拾取执行（合法性校验不过 → 记 rejected 并抛错） */
     decideVerifRunDecision(projectId: string, decisionId: string, verdict: 'approved' | 'rejected', editedPrompt?: string): Promise<void>
+    /** 读取/更新 VERIF 决策策略（smart-default / advisor），切回智能默认立即清扫并续跑 llm-decision-pending */
+    getVerifAutonomyPolicy?(projectId: string): Promise<import('./verif-autonomy-policy').VerifAutonomyPolicyConfig & { effectivePolicy: import('./verif-autonomy-policy').VerifDecisionPolicy }>
+    setVerifAutonomyPolicy?(projectId: string, input: Partial<import('./verif-autonomy-policy').VerifAutonomyPolicyConfig> | import('./verif-autonomy-policy').VerifDecisionPolicy): Promise<import('./verif-autonomy-policy').VerifAutonomyPolicyConfig & { effectivePolicy: import('./verif-autonomy-policy').VerifDecisionPolicy }>
+    listAutoDecisions?(projectId: string, options?: { limit?: number; includeRevoked?: boolean }): Promise<import('./verif-autonomy-policy').AutoDecisionRecord[]>
+    revokeAutoDecision?(projectId: string, dedupeKey: string): Promise<import('./verif-autonomy-policy').AutoDecisionRecord>
     /** 模块级轻量 UT（MODULE-UT）：对 rtl/ 指定模块发起独立 UT 会话（probe 隔离，主循环互斥挂起）；
      *  同模块 UT 已在跑 / 模块不存在 / 非 VERIF 阶段 / 无可用 provider 时 reject */
     startModuleUt(projectId: string, moduleName: string): Promise<{ utId: string }>

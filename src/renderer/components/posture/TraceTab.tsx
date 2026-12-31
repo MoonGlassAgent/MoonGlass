@@ -65,7 +65,7 @@ export function TraceTab({ projectId, rows }: { projectId: string; rows: Posture
                       {t(`verificationPosture.statuses.${row.status}`)}
                     </span>
                     {row.signoffDomain && <span className="ml-1 rounded bg-blue-50 px-1.5 py-0.5 text-blue-700">{row.signoffDomain}</span>}
-                    {row.acceptancePhase === 'SYNTH' && <span className="ml-1 rounded bg-purple-50 px-1.5 py-0.5 text-purple-700">{t('verificationPosture.statuses.SYNTH')}</span>}
+                    {row.acceptancePhase === 'SYNTH' && <span className="ml-1 rounded bg-purple-50 px-1.5 py-0.5 text-purple-700">{t('verificationPosture.deferredToSynthBadge')}</span>}
                   </td>
                   <td className="max-w-sm px-2 py-2 text-zinc-600">
                     {row.scenarios.length === 0 ? (

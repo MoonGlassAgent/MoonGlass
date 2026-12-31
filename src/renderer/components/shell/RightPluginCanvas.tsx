@@ -1,4 +1,4 @@
-import { useMemo, useSyncExternalStore } from 'react'
+import { Suspense, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Maximize2, Minimize2, Pin, PinOff, X } from 'lucide-react'
 import { useTranslation } from '../../i18n'
 import { useChatStore } from '../../store/chatStore'
@@ -8,6 +8,7 @@ import { pluginRegistry } from '../../plugins/registry'
 import { PluginIcon } from '../../plugins/pluginIcon'
 import { isPluginEnabled, usePluginConfigStore } from '../../store/pluginConfigStore'
 import { useWorkbenchShell } from './workbenchShellContext'
+import { PluginPanelActiveContext } from './PluginPanelActiveContext'
 
 export function RightPluginCanvas(): React.JSX.Element | null {
   const { t } = useTranslation()
@@ -40,6 +41,17 @@ export function RightPluginCanvas(): React.JSX.Element | null {
     }
     return messages.filter((message) => message.decisionRequest && !answered.has(message.decisionRequest.id)).length
   }, [messages])
+
+  const [pageVisible, setPageVisible] = useState(() =>
+    typeof document === 'undefined' ? true : document.visibilityState === 'visible'
+  )
+  useEffect(() => {
+    if (typeof document === 'undefined') return
+    const syncVisibility = (): void => setPageVisible(document.visibilityState === 'visible')
+    document.addEventListener('visibilitychange', syncVisibility)
+    syncVisibility()
+    return () => document.removeEventListener('visibilitychange', syncVisibility)
+  }, [])
 
   const registryVersion = useSyncExternalStore(
     (listener) => pluginRegistry.subscribe(listener),
@@ -178,14 +190,18 @@ export function RightPluginCanvas(): React.JSX.Element | null {
           return (
             <div key={tab.id} className={active ? 'h-full min-h-0' : 'hidden'} data-tab-id={tab.id}>
               {PanelComponent ? (
-                <PanelComponent
-                  projectId={tab.projectId}
-                  tabId={tab.id}
-                  params={tab.params}
-                  maximized={maximized}
-                  isNarrow={!maximized && width < 480}
-                  host={hostBridge}
-                />
+                <PluginPanelActiveContext.Provider value={active && pageVisible}>
+                  <Suspense fallback={<div className="flex h-full items-center justify-center p-6 text-xs text-muted">{t('common.loading')}</div>}>
+                    <PanelComponent
+                      projectId={tab.projectId}
+                      tabId={tab.id}
+                      params={tab.params}
+                      maximized={maximized}
+                      isNarrow={!maximized && width < 480}
+                      host={hostBridge}
+                    />
+                  </Suspense>
+                </PluginPanelActiveContext.Provider>
               ) : (
                 <div className="flex h-full items-center justify-center p-6 text-xs text-muted">{t('workbenchShell.canvas.panelUnavailable')}</div>
               )}

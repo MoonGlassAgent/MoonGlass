@@ -4,8 +4,9 @@ import * as monaco from 'monaco-editor/editor/editor.api'
 import 'monaco-editor/basic-languages/monaco.contribution'
 import editorWorker from 'monaco-editor/editor/editor.worker?worker'
 import { useTranslation } from '../i18n'
-import { fileLanguage, registerEdaLogLanguage } from '../utils/eda-log-language'
-export { fileLanguage } from '../utils/eda-log-language'
+import { registerEdaLogLanguage } from '../utils/eda-log-language'
+import { fileLanguage } from '../utils/file-language'
+export { fileLanguage } from '../utils/file-language'
 
 loader.config({ monaco })
 

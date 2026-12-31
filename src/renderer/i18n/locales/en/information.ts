@@ -51,7 +51,8 @@ export const information: InformationMessages = {
     description: 'For licensing inquiries, custom development, security issues, and product suggestions, contact us by email. Do not send API keys, customer secrets, or restricted chip design data.',
     copyEmail: 'Copy email',
     privacyNote: 'Privacy note: projects and sessions are stored locally by default; when calling external LLMs, the selected context may be sent to the corresponding provider. Third-party models, EDA tools, IPs, and PDKs are subject to their own terms.',
-    qrAlt: 'WeChat QR code for commercial licensing inquiries',
-    qrCaption: 'WeChat for commercial licensing inquiries'
+    // 英文界面不展示微信二维码，保留键位以满足 i18n 契约校验
+    qrAlt: '',
+    qrCaption: ''
   }
 }

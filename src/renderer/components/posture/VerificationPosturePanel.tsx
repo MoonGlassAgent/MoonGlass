@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { RefreshCw, Sparkles } from 'lucide-react'
 import { fileRefToEntityUri, formatEntityUri, parseEntityUri } from '@shared/plugin-contract'
 import { askAiWithContext } from '../../plugins/askAi'
-import type { ChipProject, PostureBlocker, PostureView, VerificationRunStatus } from '@shared/types'
+import type { ChipProject, PostureBlocker, PosturePanelData, PostureView, VerificationRunStatus } from '@shared/types'
 import { buildSpecGapClarificationPrompt } from '@shared/spec-gap-clarification'
 import {
   normalizeDiagnosticControl,
@@ -29,6 +29,8 @@ import {
 import { useAppStore } from '../../store/appStore'
 import { useVerificationChanged } from '../../hooks/useVerificationChanged'
 import { useTranslation } from '../../i18n'
+import { usePluginPanelActive } from '../shell/PluginPanelActiveContext'
+import { TrailingSingleFlight } from '../../utils/single-flight'
 import {
   CLOSED_VERIFICATION_STATUSES,
   deriveTopRisks,
@@ -97,6 +99,37 @@ function parseInteractionGraph(raw: unknown): PostureInteractionGraph | null {
   }
 }
 
+export interface PosturePanelMappedData {
+  view: PostureView | null
+  state: PostureStateSnapshot | null
+  runStatus: VerificationRunStatus | null
+  risks: GuidanceRisk[]
+  scenarioRows: PostureScenarioRow[]
+  diagnostic: DiagnosticControlView | null
+  rootCauses: RootCauseRecordView[]
+  fixOutcomes: RtlFixOutcomeView[]
+  batchLoop: VerifBatchLoopView | null
+  fixInProgress: RtlFixInProgressView | null
+}
+
+/** 将主进程聚合返回映射为面板状态（纯函数，便于单测与字段等价校验） */
+export function mapPosturePanelData(bundle: PosturePanelData): PosturePanelMappedData {
+  const nextState = parsePostureState(bundle.postureJson)
+  if (!bundle.view && !nextState && bundle.viewError) throw new Error(bundle.viewError)
+  return {
+    view: bundle.view,
+    state: nextState,
+    runStatus: bundle.runStatus,
+    risks: parseRiskRegister(bundle.riskJson),
+    scenarioRows: parseScenarioRegistry(bundle.scenarioJson),
+    diagnostic: normalizeDiagnosticControl(bundle.diagJson),
+    rootCauses: normalizeRootCauseRecords(bundle.rcJson),
+    fixOutcomes: normalizeRtlFixOutcomes(bundle.fixOutJson),
+    batchLoop: normalizeVerifBatchLoop(bundle.batchJson),
+    fixInProgress: normalizeRtlFixInProgress(bundle.fixProgJson)
+  }
+}
+
 export interface VerificationPosturePanelProps {
   projectId: string
   embedded?: boolean
@@ -157,6 +190,10 @@ export function VerificationPosturePanel({
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const reqSeqRef = useRef(0)
+  const isPanelActive = usePluginPanelActive()
+  const isActiveRef = useRef(isPanelActive)
+  isActiveRef.current = isPanelActive
+  const staleRef = useRef(false)
 
   const readJsonSafe = useCallback(async (relPath: string): Promise<unknown | null> => {
     try {
@@ -166,8 +203,31 @@ export function VerificationPosturePanel({
     }
   }, [projectId])
 
+  const applyMapped = useCallback((data: PosturePanelMappedData): void => {
+    setView(data.view)
+    setState(data.state)
+    setRunStatus(data.runStatus)
+    setRisks(data.risks)
+    setScenarioRows(data.scenarioRows)
+    setDiagnostic(data.diagnostic)
+    setRootCauses(data.rootCauses)
+    setFixOutcomes(data.fixOutcomes)
+    setBatchLoop(data.batchLoop)
+    setFixInProgress(data.fixInProgress)
+    // 态势刷新后使特征交互图缓存失效，待用户处于特征交互子视图时再按需读取
+    setInteractionVersion((v) => v + 1)
+  }, [])
+
   const loadAll = useCallback(async (forceRefresh = false): Promise<void> => {
     const seq = ++reqSeqRef.current
+    if (typeof window.moonglass.posture.getPanelData === 'function') {
+      const bundle = await window.moonglass.posture.getPanelData(projectId, { refresh: forceRefresh })
+      if (seq !== reqSeqRef.current) return
+      applyMapped(mapPosturePanelData(bundle))
+      return
+    }
+
+    // 旧宿主未提供聚合接口时的优雅回退：原 10 接口并发读取
     const results = await Promise.allSettled([
       forceRefresh ? window.moonglass.posture.refresh(projectId) : window.moonglass.posture.view(projectId),
       window.moonglass.fs.verificationStatus(projectId),
@@ -203,19 +263,19 @@ export function VerificationPosturePanel({
       throw viewRes.reason
     }
 
-    setView(nextView)
-    setState(nextState)
-    setRunStatus(runStatusRes.status === 'fulfilled' ? runStatusRes.value : null)
-    setRisks(riskJsonRes.status === 'fulfilled' ? parseRiskRegister(riskJsonRes.value) : [])
-    setScenarioRows(scenarioJsonRes.status === 'fulfilled' ? parseScenarioRegistry(scenarioJsonRes.value) : [])
-    setDiagnostic(diagJsonRes.status === 'fulfilled' ? normalizeDiagnosticControl(diagJsonRes.value) : null)
-    setRootCauses(rcJsonRes.status === 'fulfilled' ? normalizeRootCauseRecords(rcJsonRes.value) : [])
-    setFixOutcomes(fixOutJsonRes.status === 'fulfilled' ? normalizeRtlFixOutcomes(fixOutJsonRes.value) : [])
-    setBatchLoop(batchJsonRes.status === 'fulfilled' ? normalizeVerifBatchLoop(batchJsonRes.value) : null)
-    setFixInProgress(fixProgJsonRes.status === 'fulfilled' ? normalizeRtlFixInProgress(fixProgJsonRes.value) : null)
-    // 态势刷新后使特征交互图缓存失效，待用户处于特征交互子视图时再按需读取
-    setInteractionVersion((v) => v + 1)
-  }, [projectId, readJsonSafe])
+    applyMapped({
+      view: nextView,
+      state: nextState,
+      runStatus: runStatusRes.status === 'fulfilled' ? runStatusRes.value : null,
+      risks: riskJsonRes.status === 'fulfilled' ? parseRiskRegister(riskJsonRes.value) : [],
+      scenarioRows: scenarioJsonRes.status === 'fulfilled' ? parseScenarioRegistry(scenarioJsonRes.value) : [],
+      diagnostic: diagJsonRes.status === 'fulfilled' ? normalizeDiagnosticControl(diagJsonRes.value) : null,
+      rootCauses: rcJsonRes.status === 'fulfilled' ? normalizeRootCauseRecords(rcJsonRes.value) : [],
+      fixOutcomes: fixOutJsonRes.status === 'fulfilled' ? normalizeRtlFixOutcomes(fixOutJsonRes.value) : [],
+      batchLoop: batchJsonRes.status === 'fulfilled' ? normalizeVerifBatchLoop(batchJsonRes.value) : null,
+      fixInProgress: fixProgJsonRes.status === 'fulfilled' ? normalizeRtlFixInProgress(fixProgJsonRes.value) : null
+    })
+  }, [projectId, readJsonSafe, applyMapped])
 
   // 切换项目时重置特征交互图缓存
   useEffect(() => {
@@ -250,27 +310,46 @@ export function VerificationPosturePanel({
     return () => { active = false }
   }, [projectId, storeProject])
 
+  const singleFlight = useMemo(() => new TrailingSingleFlight((force) => loadAll(force)), [loadAll])
+  useEffect(() => () => {
+    reqSeqRef.current += 1
+    singleFlight.dispose()
+  }, [singleFlight])
+
   useEffect(() => {
     let active = true
     setLoading(true)
     setError('')
-    void loadAll(false).catch((reason) => {
+    singleFlight.runNow(false).catch((reason) => {
       if (active) setError(reason instanceof Error ? reason.message : String(reason))
     }).finally(() => {
       if (active) setLoading(false)
     })
     return () => { active = false }
-  }, [loadAll])
+  }, [singleFlight])
+
+  // 隐藏保活期间事件仅置 stale；恢复激活瞬间立即补拉一次最新态势
+  useEffect(() => {
+    if (!isPanelActive) return
+    if (staleRef.current) {
+      staleRef.current = false
+      void singleFlight.runNow(false).catch(() => undefined)
+    }
+  }, [isPanelActive, singleFlight])
 
   useVerificationChanged(projectId, () => {
-    void loadAll(false).catch(() => undefined)
+    if (!isActiveRef.current) {
+      staleRef.current = true
+      return
+    }
+    singleFlight.schedule(500)
   })
 
   const handleRefresh = async (): Promise<void> => {
     setRefreshing(true)
     setError('')
     try {
-      await loadAll(true)
+      await singleFlight.runNow(true)
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason))
     } finally {
@@ -345,6 +424,29 @@ export function VerificationPosturePanel({
       setApprovalError(reason instanceof Error ? reason.message : String(reason))
     } finally {
       setApprovalBusy(false)
+    }
+  }
+
+  const [revokingRiskId, setRevokingRiskId] = useState<string | null>(null)
+  const [revokeApprovalError, setRevokeApprovalError] = useState('')
+  const autoAcceptedResiduals = useMemo(
+    () => (state?.residualRiskRegister ?? []).filter((risk) => risk.approved && risk.approval?.approverType === 'auto-policy'),
+    [state?.residualRiskRegister]
+  )
+
+  const revokeAutoAcceptedRisk = async (riskId: string): Promise<void> => {
+    if (revokingRiskId) return
+    setRevokingRiskId(riskId)
+    setRevokeApprovalError('')
+    try {
+      if (!window.moonglass.posture.revokeApproval) throw new Error('revokeApproval IPC unavailable')
+      const next = await window.moonglass.posture.revokeApproval(projectId, riskId)
+      setView(next)
+      await loadAll(false)
+    } catch (reason) {
+      setRevokeApprovalError(t('verificationPosture.revokeApprovalFailed', { error: reason instanceof Error ? reason.message : String(reason) }))
+    } finally {
+      setRevokingRiskId(null)
     }
   }
 
@@ -665,6 +767,37 @@ export function VerificationPosturePanel({
             onRefresh={() => void handleRefresh()}
             onExport={() => void window.moonglass.fs.openExternal(projectId, 'verification/intelligence/verification-signoff-package.md')}
           />
+          {view && view.summary.spec.deferredToSynth > 0 && (
+            <div className="rounded-md border border-purple-200 bg-purple-50 px-3 py-1.5 text-xs text-purple-700">
+              {t('verificationPosture.deferredToSynthSummary', { count: view.summary.spec.deferredToSynth })}
+            </div>
+          )}
+          {autoAcceptedResiduals.length > 0 && (
+            <section className="rounded-md border border-emerald-200 bg-emerald-50/60 px-3 py-2">
+              <div className="text-xs font-medium text-emerald-800">
+                {t('verificationPosture.autoAcceptedSectionTitle', { count: autoAcceptedResiduals.length })}
+              </div>
+              <ul className="mt-1.5 space-y-1">
+                {autoAcceptedResiduals.map((risk) => (
+                  <li key={risk.id} className="flex flex-wrap items-center justify-between gap-2 rounded bg-surface px-2 py-1 text-xs">
+                    <span className="min-w-0 flex-1 text-fg">
+                      {risk.title}
+                      <span className="ml-2 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">{t('verificationPosture.autoAcceptedBadge')}</span>
+                    </span>
+                    <button
+                      type="button"
+                      disabled={revokingRiskId === risk.id}
+                      onClick={() => void revokeAutoAcceptedRisk(risk.id)}
+                      className="shrink-0 rounded border border-line px-2 py-0.5 text-[11px] text-fg-secondary hover:bg-hover disabled:opacity-50"
+                    >
+                      {t('verificationPosture.revokeApprovalAction')}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {revokeApprovalError && <p className="mt-1 text-[11px] text-danger">{revokeApprovalError}</p>}
+            </section>
+          )}
 
           {/* 3 主视图 */}
           {activeTab === 'plan' && (

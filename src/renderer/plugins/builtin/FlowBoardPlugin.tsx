@@ -4,6 +4,7 @@ import { formatEntityUri } from '@shared/plugin-contract'
 import { askAiWithContext } from '../askAi'
 import type { BoardModel, BoardTask, BoardTaskKind, BoardTaskNavigation } from '@shared/ipc-contract'
 import { useTranslation } from '../../i18n'
+import { PanelRefreshGate, usePluginPanelActive } from '../../components/shell/PluginPanelActiveContext'
 import { useVerificationChanged } from '../../hooks/useVerificationChanged'
 import { dispatchNotificationTarget } from '../../store/notificationNavigation'
 import { Button } from '../../components/ui'
@@ -50,6 +51,10 @@ export function FlowBoardPanel({
   const locatedParamRef = useRef('')
   const debounceTimerRef = useRef<number | null>(null)
   const loadingRef = useRef(false)
+  const isPanelActive = usePluginPanelActive()
+  const gateRef = useRef<PanelRefreshGate | null>(null)
+  if (!gateRef.current) gateRef.current = new PanelRefreshGate(isPanelActive)
+  const gate = gateRef.current
 
   const load = useCallback(async (silent = false): Promise<void> => {
     if (loadingRef.current) return
@@ -58,14 +63,13 @@ export function FlowBoardPanel({
     else setLoading(true)
     if (!silent) setError('')
     try {
-      const board = await window.moonglass.board.getBoardModel(projectId)
+      const [board, projectResult] = await Promise.all([
+        window.moonglass.board.getBoardModel(projectId),
+        window.moonglass.project.get(projectId).then((item) => ({ ok: true as const, item }), () => ({ ok: false as const, item: null }))
+      ])
+      gate.clearStale()
       setModel(board)
-      try {
-        const project = await window.moonglass.project.get(projectId)
-        setProjectName(project?.name ?? '')
-      } catch {
-        setProjectName('')
-      }
+      setProjectName(projectResult.ok ? (projectResult.item?.name ?? '') : '')
     } catch (reason) {
       if (!silent) setError(reason instanceof Error ? reason.message : String(reason))
     } finally {
@@ -73,18 +77,36 @@ export function FlowBoardPanel({
       setLoading(false)
       setRefreshing(false)
     }
-  }, [projectId])
+  }, [projectId, gate])
 
   useEffect(() => { void load(false) }, [load, locale])
 
   const scheduleSilentReload = useCallback(() => {
     if (!autoRefresh) return
+    if (!gate.onRefreshEvent()) return
     if (debounceTimerRef.current) window.clearTimeout(debounceTimerRef.current)
     debounceTimerRef.current = window.setTimeout(() => {
       debounceTimerRef.current = null
+      if (!gate.isActive()) {
+        gate.markStale()
+        return
+      }
       void load(true)
     }, 600)
-  }, [autoRefresh, load])
+  }, [autoRefresh, load, gate])
+
+  // 隐藏保活期间取消待发静默重拉；恢复激活时立即补拉一次最新看板数据
+  useEffect(() => {
+    if (isPanelActive) {
+      if (gate.setActive(true)) void load(true)
+      return
+    }
+    gate.setActive(false)
+    if (debounceTimerRef.current) {
+      window.clearTimeout(debounceTimerRef.current)
+      debounceTimerRef.current = null
+    }
+  }, [isPanelActive, gate, load])
 
   useEffect(() => () => {
     if (debounceTimerRef.current) window.clearTimeout(debounceTimerRef.current)

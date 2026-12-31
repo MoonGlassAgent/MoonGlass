@@ -131,40 +131,65 @@ export function useProjectWorkflow(explicitProjectId?: string | null) {
   // 防重入：进行中的加载不重复进入，期间到达的变更推送合并为一次尾随重载（与 VerifStatusBar 同模式）
   const verifRunLoadingRef = useRef(false)
   const verifRunPendingRef = useRef(false)
+  // 非 VERIF 阶段只需轻量循环账本维持徽章与决策卡实时，不预取 rtl-fix-outcomes/root-causes 及 N 份审计 JSON
+  const needVerifRunDetail = project?.currentPhase === 'VERIF' || mainTab === 'verifrun'
   const loadVerifRun = useCallback(async () => {
     if (!projectId) { setVerifRunData(null); return }
     if (verifRunLoadingRef.current) { verifRunPendingRef.current = true; return }
     verifRunLoadingRef.current = true
-    const readResult = async (relPath: string): Promise<unknown> => {
-      try { return await window.moonglass.fs.readJson(projectId, relPath) } catch { return null }
+    try {
+      const readResult = async (relPath: string): Promise<unknown> => {
+        try { return await window.moonglass.fs.readJson(projectId, relPath) } catch { return null }
+      }
+      if (!needVerifRunDetail) {
+        const [batchLoopRaw, inProgressRaw, runLoopRaw, decisionsRaw, utSessionsRaw] = await Promise.all([
+          readResult('verification/results/verif-batch-loop.json'),
+          readResult('verification/results/rtl-fix-in-progress.json'),
+          readResult('verification/results/run-loop.json'),
+          readResult('verification/results/decision-ledger.json'),
+          readResult('verification/results/ut-sessions.json')
+        ])
+        setVerifRunData((prev) => ({
+          batchLoop: normalizeVerifBatchLoop(batchLoopRaw),
+          fixOutcomes: prev?.fixOutcomes ?? [],
+          fixInProgress: normalizeRtlFixInProgress(inProgressRaw),
+          rootCauses: prev?.rootCauses ?? [],
+          runLoop: normalizeRunLoopLedger(runLoopRaw),
+          decisions: normalizeDecisionLedger(decisionsRaw),
+          ut: normalizeUtSessions(utSessionsRaw),
+          fixAudits: prev?.fixAudits ?? {}
+        }))
+        return
+      }
+      const [batchLoopRaw, outcomesRaw, inProgressRaw, rootCausesRaw, runLoopRaw, decisionsRaw, utSessionsRaw] = await Promise.all([
+        readResult('verification/results/verif-batch-loop.json'),
+        readResult('verification/results/rtl-fix-outcomes.json'),
+        readResult('verification/results/rtl-fix-in-progress.json'),
+        readResult('verification/results/root-causes.json'),
+        readResult('verification/results/run-loop.json'),
+        readResult('verification/results/decision-ledger.json'),
+        readResult('verification/results/ut-sessions.json')
+      ])
+      const fixOutcomes = normalizeRtlFixOutcomes(outcomesRaw)
+      const fixAudits = Object.fromEntries(await Promise.all(fixOutcomes.map(async (outcome) => [
+        outcome.rootCauseId,
+        normalizeRtlFixAudit(await readResult(outcome.auditPath))
+      ])))
+      setVerifRunData({
+        batchLoop: normalizeVerifBatchLoop(batchLoopRaw),
+        fixOutcomes,
+        fixInProgress: normalizeRtlFixInProgress(inProgressRaw),
+        rootCauses: normalizeRootCauseRecords(rootCausesRaw),
+        runLoop: normalizeRunLoopLedger(runLoopRaw),
+        decisions: normalizeDecisionLedger(decisionsRaw),
+        ut: normalizeUtSessions(utSessionsRaw),
+        fixAudits
+      })
+    } finally {
+      verifRunLoadingRef.current = false
+      if (verifRunPendingRef.current) { verifRunPendingRef.current = false; void loadVerifRun() }
     }
-    const [batchLoopRaw, outcomesRaw, inProgressRaw, rootCausesRaw, runLoopRaw, decisionsRaw, utSessionsRaw] = await Promise.all([
-      readResult('verification/results/verif-batch-loop.json'),
-      readResult('verification/results/rtl-fix-outcomes.json'),
-      readResult('verification/results/rtl-fix-in-progress.json'),
-      readResult('verification/results/root-causes.json'),
-      readResult('verification/results/run-loop.json'),
-      readResult('verification/results/decision-ledger.json'),
-      readResult('verification/results/ut-sessions.json')
-    ])
-    const fixOutcomes = normalizeRtlFixOutcomes(outcomesRaw)
-    const fixAudits = Object.fromEntries(await Promise.all(fixOutcomes.map(async (outcome) => [
-      outcome.rootCauseId,
-      normalizeRtlFixAudit(await readResult(outcome.auditPath))
-    ])))
-    setVerifRunData({
-      batchLoop: normalizeVerifBatchLoop(batchLoopRaw),
-      fixOutcomes,
-      fixInProgress: normalizeRtlFixInProgress(inProgressRaw),
-      rootCauses: normalizeRootCauseRecords(rootCausesRaw),
-      runLoop: normalizeRunLoopLedger(runLoopRaw),
-      decisions: normalizeDecisionLedger(decisionsRaw),
-      ut: normalizeUtSessions(utSessionsRaw),
-      fixAudits
-    })
-    verifRunLoadingRef.current = false
-    if (verifRunPendingRef.current) { verifRunPendingRef.current = false; void loadVerifRun() }
-  }, [projectId])
+  }, [projectId, needVerifRunDetail])
   useEffect(() => { void loadVerifRun() }, [loadVerifRun])
   // verification/ 产物与证据 JSON 变化时自动重载（主进程已去抖 + 仅 .json；卸载自动退订）
   useVerificationChanged(projectId, useCallback(() => {
@@ -231,8 +256,11 @@ export function useProjectWorkflow(explicitProjectId?: string | null) {
       }
     })()
   }, [project, projectId])
+  const previousAgentStreamingRef = useRef(agentStreaming)
   useEffect(() => {
-    if (!agentStreaming) {
+    const wasStreaming = previousAgentStreamingRef.current
+    previousAgentStreamingRef.current = agentStreaming
+    if (wasStreaming && !agentStreaming) {
       setTreeTick((t) => t + 1)
       void reload()
     }
@@ -244,9 +272,15 @@ export function useProjectWorkflow(explicitProjectId?: string | null) {
   const refreshOpenFile = useCallback(async (relPath: string): Promise<void> => {
     const result = await window.moonglass.fs.readFile(projectId, relPath)
     if (!result) return
-    setOpenFiles((files) => files.map((file) => file.path === relPath && (file.content !== result.content || file.truncated !== result.truncated)
-      ? { ...file, content: result.content, truncated: result.truncated }
-      : file))
+    setOpenFiles((files) => {
+      let changed = false
+      const next = files.map((file) => {
+        if (file.path !== relPath || (file.content === result.content && file.truncated === result.truncated)) return file
+        changed = true
+        return { ...file, content: result.content, truncated: result.truncated }
+      })
+      return changed ? next : files
+    })
   }, [projectId])
 
   const openFile = async (reference: string): Promise<void> => {
@@ -345,7 +379,9 @@ export function useProjectWorkflow(explicitProjectId?: string | null) {
   }, [viewerFontSize])
   useEffect(() => {
     if (mainTab === 'chat' || mainTab === 'verifrun') return
-    const timer = window.setInterval(() => { void refreshOpenFile(mainTab) }, 2000)
+    const timer = window.setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') void refreshOpenFile(mainTab)
+    }, 2000)
     return () => window.clearInterval(timer)
   }, [mainTab, refreshOpenFile])
   useEffect(() => {

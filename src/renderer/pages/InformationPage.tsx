@@ -16,8 +16,9 @@ const FLOW: ReadonlyArray<{ number: string; titleKey: MessageKey; descriptionKey
 ]
 
 export function InformationPage(): React.JSX.Element {
-  const { t } = useTranslation()
+  const { t, locale } = useTranslation()
   const [copied, setCopied] = useState(false)
+  const showWechatContact = locale === 'zh-CN'
 
   const copyEmail = async (): Promise<void> => {
     await navigator.clipboard.writeText(APP_INFO.contactEmail)
@@ -89,7 +90,7 @@ export function InformationPage(): React.JSX.Element {
           </div>
         </section>
 
-        <section className="grid gap-7 border-t border-zinc-200 pt-7 md:grid-cols-[1fr_220px]">
+        <section className={showWechatContact ? 'grid gap-7 border-t border-zinc-200 pt-7 md:grid-cols-[1fr_220px]' : 'border-t border-zinc-200 pt-7'}>
           <div>
             <h2 className="text-lg font-semibold text-zinc-900">{t('information.support.title')}</h2>
             <p className="mt-2 text-sm leading-6 text-zinc-600">
@@ -111,10 +112,12 @@ export function InformationPage(): React.JSX.Element {
               {t('information.support.privacyNote')}
             </div>
           </div>
-          <figure className="text-center">
-            <img src={wechatContactUrl} alt={t('information.support.qrAlt')} className="mx-auto w-44 border border-zinc-200 bg-white p-2" />
-            <figcaption className="mt-2 text-xs text-zinc-500">{t('information.support.qrCaption')}</figcaption>
-          </figure>
+          {showWechatContact && (
+            <figure className="text-center">
+              <img src={wechatContactUrl} alt={t('information.support.qrAlt')} className="mx-auto w-44 border border-zinc-200 bg-white p-2" />
+              <figcaption className="mt-2 text-xs text-zinc-500">{t('information.support.qrCaption')}</figcaption>
+            </figure>
+          )}
         </section>
       </main>
     </div>

@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Bot, Check, ChevronDown, FolderOpen, LoaderCircle, MessageSquarePlus, Paperclip, Pencil, Send, Settings, Square, Trash2, X } from 'lucide-react'
 import type { AgentSessionStats, AgentUiMessage, LlmProviderView } from '@shared/types'
@@ -18,10 +18,19 @@ function formatTokens(value: number): string {
   return String(value)
 }
 
-export const PiChatMessageItem = memo(function PiChatMessageItem({ message, decisionAnswered, onDecision }: { message: AgentUiMessage; decisionAnswered: boolean; onDecision: (text: string, decision?: PiChatControlDecision) => void }): React.JSX.Element {
+const piTimeFormatters = new Map<string, Intl.DateTimeFormat>()
+
+export const PiChatMessageItem = memo(function PiChatMessageItem({ message, decisionAnswered, onDecision, isStreaming = false }: { message: AgentUiMessage; decisionAnswered: boolean; onDecision: (text: string, decision?: PiChatControlDecision) => void; isStreaming?: boolean }): React.JSX.Element {
   const { t, locale } = useTranslation()
-  const throttledText = useThrottledValue(message.text, 120)
-  const time = new Date(message.timestamp).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
+  const throttledText = useThrottledValue(message.text, 70, isStreaming)
+  const time = useMemo(() => {
+    let formatter = piTimeFormatters.get(locale)
+    if (!formatter) {
+      formatter = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' })
+      piTimeFormatters.set(locale, formatter)
+    }
+    return formatter.format(message.timestamp)
+  }, [locale, message.timestamp])
   if (message.role === 'user') {
     return (
       <div className="flex justify-end px-6 py-2">
@@ -360,12 +369,13 @@ export function PiChatPage(): React.JSX.Element {
               </div>
             </div>
           )}
-          {!loading && active && messages.map((message) => (
+          {!loading && active && messages.map((message, index) => (
             <PiChatMessageItem
               key={message.id}
               message={message}
               decisionAnswered={message.decisionRequest ? answeredDecisionIds.has(message.decisionRequest.id) : false}
               onDecision={handleDecision}
+              isStreaming={streaming && index === messages.length - 1}
             />
           ))}
           <div ref={bottomRef} className="h-2" />

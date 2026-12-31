@@ -11,7 +11,7 @@
  * 与根因假设演化链（RootCauseChainSection）。
  */
 
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { AlertCircle, CheckCircle2, FileText, RefreshCw, Scale, ShieldAlert, Sparkles, Wrench } from 'lucide-react'
 import type { PostureBlocker } from '@shared/types'
 import { useTranslation } from '../../i18n'
@@ -72,6 +72,158 @@ const BUCKET_STYLE: Record<TriageBucket, {
     titleCls: 'text-violet-900',
     icon: <RefreshCw size={15} className="text-violet-600" />
   }
+}
+
+export const TRIAGE_BATCH_SIZE = 50
+
+/** 计算当前实际挂载条数：默认前 50 条，highlightedId 位于后续批次时先展开到目标所在位置 */
+export function resolveBucketRenderCount(visibleCount: number, listLength: number, highlightedIndex: number): number {
+  const base = Math.min(Math.max(0, visibleCount), listLength)
+  if (highlightedIndex >= 0) return Math.max(base, Math.min(listLength, highlightedIndex + 1))
+  return base
+}
+
+function TriageBucketList({
+  bucket,
+  list,
+  style,
+  highlightedId,
+  onHandOff,
+  onOpenEvidence,
+  onOpenSpecGaps,
+  onApproveWaiver,
+  onAskAi,
+  t
+}: {
+  bucket: TriageBucket
+  list: TriageIssueItem[]
+  style: (typeof BUCKET_STYLE)[TriageBucket]
+  highlightedId?: string | null
+  onHandOff: (prompt: string, title: string) => void
+  onOpenEvidence: (title: string, evidence: string[]) => void
+  onOpenSpecGaps: () => void
+  onApproveWaiver: (blocker: PostureBlocker) => void
+  onAskAi?: (item: TriageIssueItem) => void
+  t: ReturnType<typeof useTranslation>['t']
+}): React.JSX.Element {
+  const [visibleCount, setVisibleCount] = useState(TRIAGE_BATCH_SIZE)
+  const highlightIndex = highlightedId ? list.findIndex((item) => item.id === highlightedId) : -1
+  const renderCount = resolveBucketRenderCount(visibleCount, list.length, highlightIndex)
+  const remaining = Math.max(0, list.length - renderCount)
+
+  // 跨批目标已随本次渲染挂载后再执行 scrollIntoView
+  useEffect(() => {
+    if (!highlightedId || highlightIndex < 0 || typeof document === 'undefined') return
+    document.getElementById(`verif-item-${highlightedId}`)?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+  }, [highlightedId, highlightIndex, renderCount])
+
+  const loadNextBatch = (): void => {
+    setVisibleCount((count) => Math.min(list.length, Math.max(count, renderCount) + TRIAGE_BATCH_SIZE))
+  }
+
+  return (
+    <div>
+      <ul
+        className="max-h-[420px] space-y-2.5 overflow-y-auto pr-1"
+        onScroll={(event) => {
+          const el = event.currentTarget
+          if (el.scrollHeight - el.scrollTop - el.clientHeight < 120) loadNextBatch()
+        }}
+      >
+        {list.slice(0, renderCount).map((item) => (
+          <li
+            key={`${item.bucket}-${item.id}`}
+            id={`verif-item-${item.id}`}
+            className={`rounded-lg border p-3 text-xs transition-shadow ${
+              item.id === highlightedId
+                ? 'border-accent bg-accent-soft/25 ring-2 ring-accent/50'
+                : 'border-line bg-surface-muted/35'
+            }`}
+          >
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${style.badge}`}>
+                    {t(`verification.posture.issues.sources.${item.source}`)}
+                  </span>
+                  <span className="font-mono text-[11px] text-muted">{item.id}</span>
+                </div>
+                <strong className="mt-1 block text-xs leading-5 text-fg">{item.title}</strong>
+              </div>
+            </div>
+
+            <p className="mt-1.5 leading-5 text-fg-secondary">{item.summary}</p>
+            {item.location && (
+              <p className="mt-1 flex items-center gap-1 break-all font-mono text-[11px] text-muted">
+                <AlertCircle size={11} className="shrink-0" />
+                <span>{item.location}</span>
+              </p>
+            )}
+
+            <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+              {onAskAi && (
+                <button
+                  type="button"
+                  onClick={() => onAskAi(item)}
+                  title={t('stage4.askAi.blockerTooltip')}
+                  className="inline-flex items-center gap-1 rounded border border-accent/30 bg-accent-soft px-2 py-1 text-[11px] font-medium text-accent hover:border-accent"
+                >
+                  <Sparkles size={11} />
+                  {t('stage4.askAi.analyze')}
+                </button>
+              )}
+              {item.approvableBlocker && (
+                <button
+                  type="button"
+                  onClick={() => onApproveWaiver(item.approvableBlocker!)}
+                  className="rounded border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-medium text-amber-800 hover:bg-amber-100"
+                >
+                  {t('verification.posture.issues.approveAction')}
+                </button>
+              )}
+              {item.isSpecGap && (
+                <button
+                  type="button"
+                  onClick={onOpenSpecGaps}
+                  className="rounded border border-amber-300 bg-surface px-2.5 py-1 text-[11px] font-medium text-amber-800 hover:bg-amber-50"
+                >
+                  {t('verification.posture.issues.openSpecGaps')}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => onHandOff(item.prompt, item.actionTitle)}
+                className="rounded bg-accent px-2.5 py-1 text-[11px] font-medium text-white hover:opacity-90"
+              >
+                {t(`verification.posture.issues.buckets.${bucket}.action`)}
+              </button>
+              {item.evidence.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onOpenEvidence(item.title, item.evidence)}
+                  className="inline-flex items-center gap-1 rounded border border-line bg-surface px-2 py-1 text-[11px] text-fg-secondary hover:bg-surface-muted"
+                >
+                  <FileText size={11} />
+                  {t('verification.posture.issues.viewEvidence')}
+                </button>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+      {remaining > 0 && (
+        <div className="mt-2 flex justify-center">
+          <button
+            type="button"
+            onClick={loadNextBatch}
+            className="rounded border border-line bg-surface px-3 py-1 text-xs text-fg-secondary hover:bg-surface-muted"
+          >
+            {t('common.loadMore', { count: remaining })}
+          </button>
+        </div>
+      )}
+    </div>
+  )
 }
 
 export function IssuesTriageView({
@@ -138,88 +290,18 @@ export function IssuesTriageView({
                     {t(`verification.posture.issues.buckets.${bucket}.empty`)}
                   </p>
                 ) : (
-                  <ul className="max-h-[420px] space-y-2.5 overflow-y-auto pr-1">
-                    {list.map((item) => (
-                      <li
-                        key={`${item.bucket}-${item.id}`}
-                        id={`verif-item-${item.id}`}
-                        className={`rounded-lg border p-3 text-xs transition-shadow ${
-                          item.id === highlightedId
-                            ? 'border-accent bg-accent-soft/25 ring-2 ring-accent/50'
-                            : 'border-line bg-surface-muted/35'
-                        }`}
-                      >
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${style.badge}`}>
-                                {t(`verification.posture.issues.sources.${item.source}`)}
-                              </span>
-                              <span className="font-mono text-[11px] text-muted">{item.id}</span>
-                            </div>
-                            <strong className="mt-1 block text-xs leading-5 text-fg">{item.title}</strong>
-                          </div>
-                        </div>
-
-                        <p className="mt-1.5 leading-5 text-fg-secondary">{item.summary}</p>
-                        {item.location && (
-                          <p className="mt-1 flex items-center gap-1 break-all font-mono text-[11px] text-muted">
-                            <AlertCircle size={11} className="shrink-0" />
-                            <span>{item.location}</span>
-                          </p>
-                        )}
-
-                        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                          {onAskAi && (
-                            <button
-                              type="button"
-                              onClick={() => onAskAi(item)}
-                              title={t('stage4.askAi.blockerTooltip')}
-                              className="inline-flex items-center gap-1 rounded border border-accent/30 bg-accent-soft px-2 py-1 text-[11px] font-medium text-accent hover:border-accent"
-                            >
-                              <Sparkles size={11} />
-                              {t('stage4.askAi.analyze')}
-                            </button>
-                          )}
-                          {item.approvableBlocker && (
-                            <button
-                              type="button"
-                              onClick={() => onApproveWaiver(item.approvableBlocker!)}
-                              className="rounded border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-medium text-amber-800 hover:bg-amber-100"
-                            >
-                              {t('verification.posture.issues.approveAction')}
-                            </button>
-                          )}
-                          {item.isSpecGap && (
-                            <button
-                              type="button"
-                              onClick={onOpenSpecGaps}
-                              className="rounded border border-amber-300 bg-surface px-2.5 py-1 text-[11px] font-medium text-amber-800 hover:bg-amber-50"
-                            >
-                              {t('verification.posture.issues.openSpecGaps')}
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => onHandOff(item.prompt, item.actionTitle)}
-                            className="rounded bg-accent px-2.5 py-1 text-[11px] font-medium text-white hover:opacity-90"
-                          >
-                            {t(`verification.posture.issues.buckets.${bucket}.action`)}
-                          </button>
-                          {item.evidence.length > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => onOpenEvidence(item.title, item.evidence)}
-                              className="inline-flex items-center gap-1 rounded border border-line bg-surface px-2 py-1 text-[11px] text-fg-secondary hover:bg-surface-muted"
-                            >
-                              <FileText size={11} />
-                              {t('verification.posture.issues.viewEvidence')}
-                            </button>
-                          )}
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
+                  <TriageBucketList
+                    bucket={bucket}
+                    list={list}
+                    style={style}
+                    highlightedId={highlightedId}
+                    onHandOff={onHandOff}
+                    onOpenEvidence={onOpenEvidence}
+                    onOpenSpecGaps={onOpenSpecGaps}
+                    onApproveWaiver={onApproveWaiver}
+                    onAskAi={onAskAi}
+                    t={t}
+                  />
                 )}
               </div>
             </div>

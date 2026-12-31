@@ -1,6 +1,9 @@
+import { lazy, Suspense } from 'react'
 import { Minus, Plus, RefreshCw, Search } from 'lucide-react'
-import { CodeViewer, fileLanguage } from '../../components/CodeViewer'
+import { fileLanguage } from '../../utils/file-language'
 import { MarkdownPreview } from '../../components/MarkdownPreview'
+
+const LazyCodeViewer = lazy(() => import('../../components/CodeViewer').then((module) => ({ default: module.CodeViewer })))
 
 import type { ProjectWorkflowReadyController } from './useProjectWorkflow.ts'
 import { shouldOpenExternally } from './workspace-utils.ts'
@@ -81,16 +84,18 @@ const { projectId, t, wordWrap, setWordWrap, findRequestKey, viewerFontSize, set
                     {/\.md$/i.test(activeFile.path) && markdownPreview ? (
                       <MarkdownPreview content={activeFile.content} />
                     ) : (
-                      <CodeViewer
-                        path={activeFile.path}
-                        content={activeFile.content}
-                        line={activeFile.line}
-                        column={activeFile.column}
-                        revealKey={activeFile.revealKey}
-                        findRequestKey={findRequestKey}
-                        wordWrap={wordWrap}
-                        fontSize={viewerFontSize}
-                      />
+                      <Suspense fallback={<div className="flex h-full items-center justify-center text-xs text-muted">{t('components.codeViewer.loading')}</div>}>
+                        <LazyCodeViewer
+                          path={activeFile.path}
+                          content={activeFile.content}
+                          line={activeFile.line}
+                          column={activeFile.column}
+                          revealKey={activeFile.revealKey}
+                          findRequestKey={findRequestKey}
+                          wordWrap={wordWrap}
+                          fontSize={viewerFontSize}
+                        />
+                      </Suspense>
                     )}
                   </div>
                   {activeFile.truncated && (

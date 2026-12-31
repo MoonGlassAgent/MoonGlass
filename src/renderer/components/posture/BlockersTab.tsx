@@ -91,7 +91,7 @@ export function BlockersTab({ projectId, phase, view, onRefresh, onProof, onClar
                 )}
               </div>
               <div className="flex shrink-0 flex-wrap gap-2">
-                {blocker.kind === 'formal-residual-risk' && (
+                {(blocker.kind === 'formal-residual-risk' || blocker.action?.kind === 'approve-waiver') && (
                   <button type="button" onClick={() => setApproval(blocker)} className="rounded border border-amber-300 bg-white px-2 py-1 text-xs text-amber-700 hover:bg-amber-100">
                     {t('verificationPosture.approveWaiver')}
                   </button>
@@ -156,7 +156,7 @@ export function BlockersTab({ projectId, phase, view, onRefresh, onProof, onClar
           </button>
           {showFolded && (
             <div className="mt-2 space-y-2">
-              <p className="text-zinc-500">{view.specGapFolded.rules.map((rule) => `${rule.id}: ${rule.count}`).join(' · ')}</p>
+              <p className="text-zinc-500">{view.specGapFolded.rules.map((rule) => `${rule.id === 'management' ? t('verificationPosture.foldRuleManagement') : rule.id === 'literal-fragment' ? t('verificationPosture.foldRuleLiteralFragment') : t('verificationPosture.foldRuleSynthPpa')}: ${rule.count}`).join(' · ')}</p>
               <ul className="space-y-1">
                 {view.specGapFolded.items.map((gap) => <li key={gap.id} className="rounded bg-white px-2 py-1 text-zinc-600">{gap.title}</li>)}
               </ul>

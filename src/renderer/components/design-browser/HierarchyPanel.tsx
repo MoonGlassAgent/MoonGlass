@@ -1,8 +1,17 @@
-import { useMemo, useState } from 'react'
+import { memo, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown } from 'lucide-react'
 import type { DesignDiagnostic, DesignInstance } from '@moonglass/design-browser-engine'
 import { useTranslation } from '../../i18n'
 import { displayModuleName } from './module-name'
+import {
+  HIERARCHY_ROW_HEIGHT,
+  buildHierarchyIndex,
+  computeHierarchyWindow,
+  flattenVisibleHierarchy,
+  resolveHierarchyRevealScroll,
+  searchHierarchyIndex,
+  type HierarchyFlatRow
+} from './hierarchy-tree-utils'
 
 /** 实例 tooltip：打开定义提示 + 参数覆盖列表（v3 层次树节点带 parameterOverrides） */
 function instanceTooltip(hint: string, overridesLabel: string, node: DesignInstance): string {
@@ -12,88 +21,70 @@ function instanceTooltip(hint: string, overridesLabel: string, node: DesignInsta
   return `${hint}\n${overridesLabel}: ${summary}`
 }
 
-function HierarchyNode({
-  node,
+const HierarchyTreeRow = memo(function HierarchyTreeRow({
+  row,
   selected,
-  expandedPaths,
   onToggle,
   onSelect,
   onOpenDefinition
 }: {
-  node: DesignInstance
-  selected: string
-  expandedPaths: Set<string>
+  row: HierarchyFlatRow
+  selected: boolean
   onToggle: (path: string) => void
   onSelect: (node: DesignInstance) => void
   onOpenDefinition: (node: DesignInstance) => void
 }): React.JSX.Element {
   const { t } = useTranslation()
-  const hasChildren = node.children.length > 0
-  const expanded = expandedPaths.has(node.path)
+  const { node, depth, hasChildren, expanded } = row
   return (
-    <div>
-      <div
-        className={`flex w-full items-center gap-2 px-2 py-1 text-left text-xs ${
-          selected === node.path ? 'bg-blue-50 text-blue-700' : 'text-zinc-700 hover:bg-zinc-100'
-        }`}
-      >
-        {hasChildren ? (
-          <button
-            type="button"
-            onClick={() => onToggle(node.path)}
-            className="flex h-4 w-4 shrink-0 items-center justify-center text-zinc-500 hover:text-blue-700"
-            aria-label={
-              expanded
-                ? t('designBrowser.hierarchy.collapseNode', { name: node.name })
-                : t('designBrowser.hierarchy.expandNode', { name: node.name })
-            }
-            title={expanded ? t('designBrowser.hierarchy.collapse') : t('designBrowser.hierarchy.expand')}
-          >
-            {expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-          </button>
-        ) : (
-          <span className="flex h-4 w-4 shrink-0 items-center justify-center text-zinc-300">·</span>
-        )}
+    <div
+      data-hierarchy-path={node.path}
+      style={{ height: HIERARCHY_ROW_HEIGHT, paddingLeft: `${depth * 14 + 4}px` }}
+      className={`flex w-full items-center gap-2 px-2 text-left text-xs ${
+        selected ? 'bg-blue-50 text-blue-700' : 'text-zinc-700 hover:bg-zinc-100'
+      }`}
+    >
+      {hasChildren ? (
         <button
           type="button"
-          onClick={() => onSelect(node)}
-          onDoubleClick={(event) => {
-            event.stopPropagation()
-            onOpenDefinition(node)
-          }}
-          title={instanceTooltip(
-            t('designBrowser.hierarchy.openDefinitionHint', { path: node.path }),
-            t('designBrowser.hierarchy.parameterOverrides'),
-            node
-          )}
-          className="flex min-w-0 flex-1 items-center gap-2 text-left"
+          onClick={() => onToggle(node.path)}
+          className="flex h-4 w-4 shrink-0 items-center justify-center text-zinc-500 hover:text-blue-700"
+          aria-label={
+            expanded
+              ? t('designBrowser.hierarchy.collapseNode', { name: node.name })
+              : t('designBrowser.hierarchy.expandNode', { name: node.name })
+          }
+          title={expanded ? t('designBrowser.hierarchy.collapse') : t('designBrowser.hierarchy.expand')}
         >
-          <span className="truncate font-medium">{node.name}</span>
-          <span className="ml-auto truncate text-zinc-400" title={node.module}>
-            {displayModuleName(node.module)}
-          </span>
+          {expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
         </button>
-      </div>
-      {hasChildren && expanded && (
-        <div className="ml-3 border-l border-zinc-200 pl-1">
-          {node.children.map((child) => (
-            <HierarchyNode
-              key={child.path}
-              node={child}
-              selected={selected}
-              expandedPaths={expandedPaths}
-              onToggle={onToggle}
-              onSelect={onSelect}
-              onOpenDefinition={onOpenDefinition}
-            />
-          ))}
-        </div>
+      ) : (
+        <span className="flex h-4 w-4 shrink-0 items-center justify-center text-zinc-300">·</span>
       )}
+      <button
+        type="button"
+        onClick={() => onSelect(node)}
+        onDoubleClick={(event) => {
+          event.stopPropagation()
+          onOpenDefinition(node)
+        }}
+        title={instanceTooltip(
+          t('designBrowser.hierarchy.openDefinitionHint', { path: node.path }),
+          t('designBrowser.hierarchy.parameterOverrides'),
+          node
+        )}
+        className="flex min-w-0 flex-1 items-center gap-2 text-left"
+      >
+        <span className="truncate font-medium">{node.name}</span>
+        <span className="ml-auto truncate text-zinc-400" title={node.module}>
+          {displayModuleName(node.module)}
+        </span>
+      </button>
     </div>
   )
-}
+})
 
-/** 左侧设计层次树（类 Verdi 层次浏览器，支持过滤） */
+/** 左侧设计层次树（类 Verdi 层次浏览器，支持过滤与固定行高窗口化大列表） */
 export function HierarchyPanel({
   root,
   diagnostics,
@@ -103,7 +94,8 @@ export function HierarchyPanel({
   onSelect,
   onOpenDefinition,
   onExpandAll,
-  onCollapseAll
+  onCollapseAll,
+  revealNonce
 }: {
   root: DesignInstance
   diagnostics: DesignDiagnostic[]
@@ -114,26 +106,61 @@ export function HierarchyPanel({
   onOpenDefinition: (node: DesignInstance) => void
   onExpandAll: () => void
   onCollapseAll: () => void
+  revealNonce?: number
 }): React.JSX.Element {
   const { t } = useTranslation()
   const [filter, setFilter] = useState('')
-  const flatMatches = useMemo(() => {
-    const needle = filter.trim().toLowerCase()
-    if (!needle) return null
-    const matches: DesignInstance[] = []
-    const visit = (node: DesignInstance): void => {
-      if (
-        node.name.toLowerCase().includes(needle) ||
-        displayModuleName(node.module).toLowerCase().includes(needle)
-      ) {
-        matches.push(node)
-      }
-      node.children.forEach(visit)
+  const deferredFilter = useDeferredValue(filter)
+  const nameIndex = useMemo(() => buildHierarchyIndex(root), [root])
+  const flatMatches = useMemo(() => searchHierarchyIndex(nameIndex, deferredFilter), [nameIndex, deferredFilter])
+  const visibleRows = useMemo(
+    () => (flatMatches ? [] : flattenVisibleHierarchy(root, expandedPaths)),
+    [root, expandedPaths, flatMatches]
+  )
+
+  const containerRef = useRef<HTMLDivElement | null>(null)
+  const [scrollTop, setScrollTop] = useState(0)
+  const [viewportHeight, setViewportHeight] = useState(560)
+  const lastRevealTokenRef = useRef('')
+
+  useEffect(() => {
+    const el = containerRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const update = (): void => {
+      if (el.clientHeight > 0) setViewportHeight(el.clientHeight)
     }
-    visit(root)
-    // 记录总匹配数，截断时列表末尾显示「仅显示前 N 条 · 共 M 条」
-    return { items: matches.slice(0, 100), total: matches.length }
-  }, [root, filter])
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+
+  // 选中项 / revealNonce 深链变化：同一提交周期内先滚动到目标偏移挂载行，再绘制高亮（避免闪烁错行）
+  useLayoutEffect(() => {
+    if (!selectedPath || flatMatches) return
+    const el = containerRef.current
+    const targetIndex = visibleRows.findIndex((row) => row.node.path === selectedPath)
+    if (targetIndex < 0 || !el) return
+    const height = el.clientHeight || viewportHeight
+    const token = `${selectedPath}:${revealNonce ?? ''}`
+    const center = lastRevealTokenRef.current !== token
+    const nextTop = resolveHierarchyRevealScroll(targetIndex, el.scrollTop, height, HIERARCHY_ROW_HEIGHT, center)
+    lastRevealTokenRef.current = token
+    if (nextTop !== el.scrollTop) {
+      el.scrollTop = nextTop
+      setScrollTop(nextTop)
+    }
+    // 不依赖 scrollTop：用户手动滚动查看其他位置时不自动吸附回选中项
+  }, [selectedPath, revealNonce, visibleRows, flatMatches, viewportHeight])
+
+  const windowSlice = useMemo(
+    () => computeHierarchyWindow(visibleRows.length, scrollTop, viewportHeight),
+    [visibleRows.length, scrollTop, viewportHeight]
+  )
+  const visibleWindowRows = useMemo(
+    () => visibleRows.slice(windowSlice.start, windowSlice.end),
+    [visibleRows, windowSlice.start, windowSlice.end]
+  )
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -168,7 +195,16 @@ export function HierarchyPanel({
           className="w-full rounded border border-zinc-300 px-2 py-1 text-xs"
         />
       </div>
-      <div className="min-h-0 flex-1 overflow-auto py-1">
+      <div
+        ref={containerRef}
+        onScroll={(event) => {
+          const target = event.currentTarget
+          setScrollTop(target.scrollTop)
+          if (target.clientHeight > 0) setViewportHeight(target.clientHeight)
+        }}
+        className="min-h-0 flex-1 overflow-auto py-1"
+        data-testid="hierarchy-scroll-container"
+      >
         {flatMatches ? (
           flatMatches.items.length === 0 ? (
             <p className="px-3 py-2 text-xs text-zinc-400">{t('designBrowser.hierarchy.noMatchingInstances')}</p>
@@ -206,14 +242,20 @@ export function HierarchyPanel({
             </>
           )
         ) : (
-          <HierarchyNode
-            node={root}
-            selected={selectedPath}
-            expandedPaths={expandedPaths}
-            onToggle={onToggle}
-            onSelect={onSelect}
-            onOpenDefinition={onOpenDefinition}
-          />
+          <>
+            {windowSlice.topSpacer > 0 && <div data-spacer="top" style={{ height: windowSlice.topSpacer }} />}
+            {visibleWindowRows.map((row) => (
+              <HierarchyTreeRow
+                key={row.node.path}
+                row={row}
+                selected={selectedPath === row.node.path}
+                onToggle={onToggle}
+                onSelect={onSelect}
+                onOpenDefinition={onOpenDefinition}
+              />
+            ))}
+            {windowSlice.bottomSpacer > 0 && <div data-spacer="bottom" style={{ height: windowSlice.bottomSpacer }} />}
+          </>
         )}
       </div>
       {diagnostics.length > 0 && (

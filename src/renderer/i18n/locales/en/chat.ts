@@ -84,6 +84,7 @@ export const chat: ChatMessages = {
   thinking: 'Agent is thinking…',
   pendingDecisions: 'Pending confirmations: {done}/{total}. Submit all items together for the agent to continue.',
   submitAllDecisions: 'Submit All & Continue',
+  fillAllRecommended: 'Fill All Recommended',
   inputPlaceholderStreaming: 'Agent is replying…',
   inputPlaceholder: 'Type a message. Enter to send, ↑/↓ to recall history, Ctrl/Alt/Shift+Enter for a new line',
   composerResizeHint: 'Drag to resize the input box; double-click to reset',

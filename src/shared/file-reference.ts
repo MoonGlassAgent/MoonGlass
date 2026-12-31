@@ -9,10 +9,15 @@ const PROJECT_RELATIVE = String.raw`(?:[\w.@+()-]+[\\/])+[\w.@+()-]+\.[a-zA-Z0-9
 // 否则 /home/u/x.v 会被相对分支吃掉开头的 /（从 home 开始匹配）。
 export const FILE_REFERENCE_SOURCE = `(?:${WINDOWS_ABSOLUTE}|${POSIX_ABSOLUTE}|${PROJECT_RELATIVE})`
 
+const FILE_REFERENCE_EXACT = new RegExp(`^${FILE_REFERENCE_SOURCE}$`)
+const FILE_REFERENCE_SEARCH = new RegExp(FILE_REFERENCE_SOURCE)
+
 export function isFileReference(value: string): boolean {
-  return new RegExp(`^${FILE_REFERENCE_SOURCE}$`).test(value)
+  if (!value || !value.includes('.') || (!value.includes('/') && !value.includes('\\'))) return false
+  return FILE_REFERENCE_EXACT.test(value)
 }
 
 export function extractFileReference(value: string): string | null {
-  return value.match(new RegExp(FILE_REFERENCE_SOURCE))?.[0] ?? null
+  if (!value || !value.includes('.') || (!value.includes('/') && !value.includes('\\'))) return null
+  return value.match(FILE_REFERENCE_SEARCH)?.[0] ?? null
 }

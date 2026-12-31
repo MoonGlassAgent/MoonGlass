@@ -884,6 +884,7 @@ export function DesignBrowserPanel({ projectId, embedded = false, isNarrow = fal
               onOpenDefinition={openInstanceDefinition}
               onExpandAll={expandAllHierarchy}
               onCollapseAll={() => setExpandedPaths(new Set())}
+              revealNonce={typeof params?.revealNonce === 'number' ? params.revealNonce : undefined}
             />
           </aside>
 

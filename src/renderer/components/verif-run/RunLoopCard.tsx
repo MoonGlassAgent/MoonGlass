@@ -16,7 +16,7 @@
 
 import { useEffect, useState } from 'react'
 import { OctagonPause, Play, Repeat, Square } from 'lucide-react'
-import type { VerifRunLoopLedger, VerifRunLoopStartOptions, VerifRunLoopState } from '@shared/types'
+import type { AutoDecisionRecord, VerifDecisionPolicy, VerifRunLoopLedger, VerifRunLoopStartOptions, VerifRunLoopState } from '@shared/types'
 import {
   buildRunSummary,
   computeBudgetWarning,
@@ -37,6 +37,8 @@ import {
 } from './types'
 
 export interface RunLoopCardProps {
+  /** 项目 ID（可选；提供时加载并支持一键切换决策策略、查询/撤销自动采纳记录） */
+  projectId?: string
   /** 外层循环账本（run-loop.json 归一化结果；null=无循环记录/未加载；closurePlan 随账本透传） */
   runLoop: VerifRunLoopLedger | null
   /** 决策账本条目（decision-ledger.json 归一化结果，新在前） */
@@ -112,9 +114,10 @@ function BudgetBar({ label, used, max, suffix }: { label: string; used: number; 
 
 /** 预算对话框：start=启动（四项预算，留空/非法回落主进程默认值）；"已在运行"错误给强制停止重启逃生门；
  * resume=预填账本当前上限、可抬高后继续（主进程校验上限须严格大于当前消耗），顶部琥珀行显示当前消耗。 */
-function BudgetDialog({ mode, initial, consumption, onSubmit, onStop, onClose }: {
+function BudgetDialog({ mode, initial, initialDecisionPolicy = 'smart-default', consumption, onSubmit, onStop, onClose }: {
   mode: 'start' | 'resume'
   initial?: { maxBeats?: number; maxTokens?: number; maxWallMinutes?: number; noProgressLimit?: number }
+  initialDecisionPolicy?: VerifDecisionPolicy
   consumption?: { beats: number; tokensUsed: number; elapsedMinutes: number } | null
   onSubmit: (options: VerifRunLoopStartOptions) => Promise<void>
   onStop: () => Promise<void>
@@ -130,6 +133,7 @@ function BudgetDialog({ mode, initial, consumption, onSubmit, onStop, onClose }:
   const [noProgressLimit, setNoProgressLimit] = useState(() => initialText(initial?.noProgressLimit, 3))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [decisionPolicy, setDecisionPolicy] = useState<VerifDecisionPolicy>(initialDecisionPolicy)
   // 正整数解析；留空/非法一律省略该字段，由主进程回落默认值（§6）
   const positive = (text: string): number | undefined => {
     const parsed = Number(text)
@@ -139,7 +143,8 @@ function BudgetDialog({ mode, initial, consumption, onSubmit, onStop, onClose }:
     maxBeats: positive(maxBeats),
     maxTokens: positive(maxTokens),
     maxWallMinutes: positive(maxWallMinutes),
-    noProgressLimit: positive(noProgressLimit)
+    noProgressLimit: positive(noProgressLimit),
+    decisionPolicy
   })
   const fields: Array<{ key: MessageKey; hintKey: MessageKey; value: string; set: (text: string) => void; presets: Array<{ label: string; value: number }> }> = [
     {
@@ -222,6 +227,18 @@ function BudgetDialog({ mode, initial, consumption, onSubmit, onStop, onClose }:
           <span className="mt-1 block text-[10px] font-normal leading-4 text-faint">{t(field.hintKey)}</span>
         </label>)}
       </div>
+      <div className="mx-5 mb-3 rounded-xl border border-line bg-subtle p-3 text-xs">
+        <div className="font-medium text-fg">{t('verifRun.loop.policyLabel')}</div>
+        <div className="mt-2 flex gap-4">
+          {(['smart-default', 'advisor'] as const).map((value) => (
+            <label key={value} className="inline-flex cursor-pointer items-center gap-1.5 text-fg-secondary">
+              <input type="radio" name="run-loop-decision-policy" checked={decisionPolicy === value} onChange={() => setDecisionPolicy(value)} className="accent-blue-600" />
+              {t(value === 'smart-default' ? 'verifRun.loop.policySmart' : 'verifRun.loop.policyAdvisor')}
+            </label>
+          ))}
+        </div>
+        <p className="mt-1.5 text-[10px] leading-4 text-muted">{t(decisionPolicy === 'smart-default' ? 'verifRun.loop.policySmartHint' : 'verifRun.loop.policyAdvisorHint')}</p>
+      </div>
       {error && <div className="mx-5 mb-3 rounded-xl border border-danger-border bg-danger-soft px-3 py-2 text-xs text-danger">
         <p>{error}</p>
         {!resume && (error.includes('已在运行') || /already running/i.test(error)) && <button type="button" onClick={() => void forceRestart()} disabled={busy} className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-danger-border bg-surface px-3 py-1.5 text-xs font-medium text-danger hover:bg-danger-soft disabled:opacity-50">
@@ -239,9 +256,78 @@ function BudgetDialog({ mode, initial, consumption, onSubmit, onStop, onClose }:
 }
 
 /** 外层循环卡（§7.1 看状态/做控制/收请示 三合一）。 */
-export function RunLoopCard({ runLoop, decisions, forecast = null, onStart, onPause, onResume, onStop, onDecide }: RunLoopCardProps): React.JSX.Element {
+export function RunLoopCard({ projectId, runLoop, decisions, forecast = null, onStart, onPause, onResume, onStop, onDecide }: RunLoopCardProps): React.JSX.Element {
   const { t } = useTranslation()
   const [dialogMode, setDialogMode] = useState<null | 'start' | 'resume'>(null)
+  const [policyMode, setPolicyMode] = useState<VerifDecisionPolicy>(runLoop?.decisionPolicy ?? 'smart-default')
+  const [policyBusy, setPolicyBusy] = useState(false)
+  const [autoRecords, setAutoRecords] = useState<AutoDecisionRecord[]>([])
+  const [showAutoRecords, setShowAutoRecords] = useState(false)
+  const [revokingKey, setRevokingKey] = useState<string | null>(null)
+  useEffect(() => {
+    if (runLoop?.decisionPolicy) setPolicyMode(runLoop.decisionPolicy)
+  }, [runLoop?.decisionPolicy])
+  useEffect(() => {
+    let cancelled = false
+    const api = window.moonglass?.agent
+    if (!projectId || !api?.getVerifAutonomyPolicy) return undefined
+    void api.getVerifAutonomyPolicy(projectId).then((cfg) => {
+      if (!cancelled) setPolicyMode(cfg.effectivePolicy ?? cfg.policy)
+    }).catch(() => undefined)
+    return () => { cancelled = true }
+  }, [projectId])
+  useEffect(() => {
+    let cancelled = false
+    const api = window.moonglass?.agent
+    if (!projectId || !api?.listAutoDecisions) return undefined
+    const load = (): void => {
+      void api.listAutoDecisions!(projectId, { includeRevoked: true, limit: 20 }).then((items) => {
+        if (!cancelled) setAutoRecords(items)
+      }).catch(() => undefined)
+    }
+    load()
+    const timer = policyMode === 'smart-default' ? window.setInterval(load, 15_000) : undefined
+    return () => {
+      cancelled = true
+      if (timer !== undefined) window.clearInterval(timer)
+    }
+  }, [projectId, policyMode, showAutoRecords])
+
+  const activeAutoCount = autoRecords.filter((item) => !item.revokedAt).length
+
+  const togglePolicyMode = async (): Promise<void> => {
+    if (!projectId || policyBusy) return
+    const api = window.moonglass?.agent
+    if (!api?.setVerifAutonomyPolicy) return
+    setPolicyBusy(true)
+    setError(null)
+    try {
+      const next = policyMode === 'smart-default' ? 'advisor' : 'smart-default'
+      const result = await api.setVerifAutonomyPolicy(projectId, next)
+      setPolicyMode(result.effectivePolicy ?? result.policy)
+    } catch (err) {
+      setError(t('verifRun.loop.actionFailed', { error: err instanceof Error ? err.message : String(err) }))
+    } finally {
+      setPolicyBusy(false)
+    }
+  }
+
+  const revokeAutoRecord = async (dedupeKey: string): Promise<void> => {
+    if (!projectId || revokingKey) return
+    const api = window.moonglass?.agent
+    if (!api?.revokeAutoDecision || !api.listAutoDecisions) return
+    setRevokingKey(dedupeKey)
+    setError(null)
+    try {
+      await api.revokeAutoDecision(projectId, dedupeKey)
+      const items = await api.listAutoDecisions(projectId, { includeRevoked: true, limit: 20 })
+      setAutoRecords(items)
+    } catch (err) {
+      setError(t('verifRun.loop.autoRevokeFailed', { error: err instanceof Error ? err.message : String(err) }))
+    } finally {
+      setRevokingKey(null)
+    }
+  }
   const [busy, setBusy] = useState<null | 'pause' | 'stop'>(null)
   const [error, setError] = useState<string | null>(null)
   // 墙钟水位随时间推进：30s 自刷新（账本文件变化时集成方也会触发重载）
@@ -323,6 +409,15 @@ export function RunLoopCard({ runLoop, decisions, forecast = null, onStart, onPa
       <Repeat size={15} className="text-muted" />
       <h3 className="text-sm font-semibold text-fg">{t('verifRun.loop.title')}</h3>
       <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${stateMeta.cls}`}>{t(stateMeta.labelKey)}</span>
+      {projectId && <button
+        type="button"
+        disabled={policyBusy}
+        onClick={() => void togglePolicyMode()}
+        title={t('verifRun.loop.policySwitchHint')}
+        className={`rounded-md border px-1.5 py-0.5 text-[10px] font-medium transition-colors ${policyMode === 'smart-default' ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100' : 'border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100'}`}
+      >
+        {t(policyMode === 'smart-default' ? 'verifRun.loop.policyBadgeSmart' : 'verifRun.loop.policyBadgeAdvisor')}
+      </button>}
       {runLoop?.updatedAt && <span className="ml-auto text-[10px] text-faint">{t('verifRun.batch.updatedAt', { time: formatVerifTimestamp(runLoop.updatedAt) })}</span>}
     </div>
 
@@ -412,6 +507,29 @@ export function RunLoopCard({ runLoop, decisions, forecast = null, onStart, onPa
 
     <div className="mt-3 border-t border-line pt-3">
       <div className="text-[11px] font-medium text-muted">{t('verifRun.loop.decisionsTitle')}</div>
+      {policyMode === 'smart-default' && autoRecords.length > 0 && <div className="mt-1.5 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-[11px]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-medium text-emerald-800">{t('verifRun.loop.autoSummary', { count: activeAutoCount })}</span>
+          <button type="button" onClick={() => setShowAutoRecords((v) => !v)} className="rounded border border-emerald-300 bg-white px-2 py-0.5 text-[10px] text-emerald-700 hover:bg-emerald-100">
+            {t('verifRun.loop.autoExpand')}
+          </button>
+        </div>
+        <p className="mt-1 text-[10px] text-emerald-700/80">{t('verifRun.loop.autoPolicyHint')}</p>
+        {showAutoRecords && <ul className="mt-2 space-y-1 border-t border-emerald-200 pt-1.5">
+          {autoRecords.map((record) => <li key={record.dedupeKey} className={`flex flex-wrap items-center justify-between gap-2 rounded px-2 py-1 ${record.revokedAt ? 'bg-subtle text-muted' : 'bg-white text-fg'}`}>
+            <div className="min-w-0 flex-1">
+              <span className="line-clamp-1">{record.summary || record.selectedOptionLabel || record.dedupeKey}</span>
+              <span className="ml-1 text-[10px] text-muted">
+                {t('verifRun.loop.autoReuseCount', { count: record.reuseCount })}
+                {record.revokedAt ? ` · ${t('verifRun.loop.autoRevoked')}` : ''}
+              </span>
+            </div>
+            {!record.revokedAt && <button type="button" disabled={revokingKey === record.dedupeKey} onClick={() => void revokeAutoRecord(record.dedupeKey)} className="shrink-0 rounded border border-line px-2 py-0.5 text-[10px] text-fg-secondary hover:bg-hover disabled:opacity-50">
+              {t('verifRun.loop.autoRevoke')}
+            </button>}
+          </li>)}
+        </ul>}
+      </div>}
       <div className="mt-1.5 space-y-2">
         {proposed.map((decision) => <ProposedDecisionCard key={decision.id || `${decision.createdAt}-${decision.action.prompt}`} decision={decision} onDecide={onDecide} />)}
         {proposed.length === 0 && <p className="rounded-xl border border-dashed border-line-strong px-3 py-2.5 text-center text-[11px] text-faint">{t('verifRun.loop.proposedEmpty')}</p>}
@@ -424,6 +542,7 @@ export function RunLoopCard({ runLoop, decisions, forecast = null, onStart, onPa
             return <div key={decision.id || `${decision.createdAt}-${decision.action.prompt}`} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1.5 text-[11px]">
               <span className="font-mono text-fg-secondary">{decision.id || '—'}</span>
               <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${source.cls}`}>{t(source.labelKey)}</span>
+              {decision.approval?.actorType === 'auto-policy' && <span title={decision.approval.ruleId} className="rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">{t('verifRun.loop.autoPolicyBadge')}</span>}
               {decision.action.actionId && <span className="font-mono text-[10px] text-muted">{decision.action.actionId}</span>}
               {decision.outcome
                 ? <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${OUTCOME_META[decision.outcome].cls}`}>{t(OUTCOME_META[decision.outcome].labelKey)}</span>
@@ -438,6 +557,7 @@ export function RunLoopCard({ runLoop, decisions, forecast = null, onStart, onPa
 
     {dialogMode !== null && <BudgetDialog
       mode={dialogMode}
+      initialDecisionPolicy={runLoop?.decisionPolicy ?? policyMode}
       initial={runLoop ? {
         maxBeats: runLoop.budget.maxBeats,
         maxTokens: runLoop.budget.maxTokens,

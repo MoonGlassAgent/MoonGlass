@@ -1,12 +1,24 @@
-import { memo, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { type AgentDecisionRequest, type AgentDecisionResponse, type AgentUiMessage } from '@shared/types'
-import { DECISION_RESPONSE_PREFIX } from '@shared/agent-interaction'
+import { DECISION_RESPONSE_PREFIX, initialDecisionSelection } from '@shared/agent-interaction'
 import { FILE_REFERENCE_SOURCE, isFileReference } from '@shared/file-reference'
 import { ENTITY_URI_SOURCE, fileRefToEntityUri, formatEntityUri, parsePresentUiEvent } from '@shared/plugin-contract'
 import { useTranslation, t } from '../../i18n'
 import { MarkdownPreview, dispatchOpenEntityUri } from '../MarkdownPreview.tsx'
 import { PluginInlineCardHost } from '../../plugins/PluginInlineCardHost.tsx'
 import { useThrottledValue } from '../../hooks/useThrottledValue.ts'
+
+const timeFormattersByLocale = new Map<string, Intl.DateTimeFormat>()
+
+/** 按 locale 复用 Intl.DateTimeFormat，避免每次气泡渲染重复构造格式化器。 */
+export function formatBubbleTime(timestamp: number, locale: string): string {
+  let formatter = timeFormattersByLocale.get(locale)
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    timeFormattersByLocale.set(locale, formatter)
+  }
+  return formatter.format(timestamp)
+}
 
 /** 只读面板（BatchSessionPeek）的决策回调占位：模块级稳定引用，配合 memo 避免无意义重渲染 */
 export const noopDecision = (): void => { /* 只读面板不响应决策 */ }
@@ -21,7 +33,7 @@ function MessageBubbleImpl({
   decisionHoisted,
   onScrollToPending,
   decisionReadOnly,
-  onGoToSession
+  onGoToSession, isStreaming = false
 }: {
   msg: AgentUiMessage
   decisionResponse?: AgentDecisionResponse
@@ -34,13 +46,15 @@ function MessageBubbleImpl({
   /** 只读回看（BatchSessionPeek）：未答复的决策卡降级为提示卡 + 跳转入口，不呈现假可操作 UI */
   decisionReadOnly?: boolean
   onGoToSession?: () => void
+  /** 当前正在流式输出的气泡：流结束翻 false 时立即 flush 最终全文 */
+  isStreaming?: boolean
 }): React.JSX.Element {
   const { t, locale } = useTranslation()
   const thinkingRef = useRef<HTMLDetailsElement>(null)
   const [thinkingOpen, setThinkingOpen] = useState(true)
   const [toolOpen, setToolOpen] = useState(true)
-  const time = new Date(msg.timestamp).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-  const throttledText = useThrottledValue(msg.text, 120)
+  const time = useMemo(() => formatBubbleTime(msg.timestamp, locale), [locale, msg.timestamp])
+  const throttledText = useThrottledValue(msg.text, 70, isStreaming)
 
   if (msg.role === 'user') {
     const displayText = msg.decisionResponse
@@ -206,7 +220,25 @@ function MessageBubbleImpl({
 }
 
 /** 消息气泡 memo 化：会话消息多（上限 320 条且单条可含大段 markdown）时，输入框每次击键不再重渲染整列气泡 */
-export const MessageBubble = memo(MessageBubbleImpl)
+export type MessageBubbleProps = Parameters<typeof MessageBubbleImpl>[0]
+
+/** 非决策卡消息忽略 decisionDisabled，避免 streaming 翻转击穿整列普通气泡的 memo。 */
+export function messageBubblePropsEqual(previous: MessageBubbleProps, next: MessageBubbleProps): boolean {
+  const previousDecision = previous.msg.role === 'tool' && Boolean(previous.msg.decisionRequest)
+  const nextDecision = next.msg.role === 'tool' && Boolean(next.msg.decisionRequest)
+  return previous.msg === next.msg
+    && previous.decisionResponse === next.decisionResponse
+    && (previousDecision || nextDecision ? previous.decisionDisabled === next.decisionDisabled : true)
+    && previous.onDecision === next.onDecision
+    && previous.decisionDraft === next.decisionDraft
+    && previous.decisionHoisted === next.decisionHoisted
+    && previous.onScrollToPending === next.onScrollToPending
+    && previous.decisionReadOnly === next.decisionReadOnly
+    && previous.onGoToSession === next.onGoToSession
+    && previous.isStreaming === next.isStreaming
+}
+
+export const MessageBubble = memo(MessageBubbleImpl, messageBubblePropsEqual)
 
 const REFERENCE_TEXT_PATTERN = new RegExp(`(${ENTITY_URI_SOURCE}|${FILE_REFERENCE_SOURCE})`, 'g')
 
@@ -270,9 +302,15 @@ export function DecisionCard({
   draft?: { selectedIds: string[]; customText: string }
 }): React.JSX.Element {
   const { t } = useTranslation()
-  const [selectedIds, setSelectedIds] = useState<string[]>(response?.selectedIds ?? draft?.selectedIds ?? [])
+  const [selectedIds, setSelectedIds] = useState<string[]>(response?.selectedIds ?? draft?.selectedIds ?? initialDecisionSelection(request))
   const [customText, setCustomText] = useState(response?.customText ?? draft?.customText ?? '')
   const [error, setError] = useState('')
+  // “填入全部推荐项”从外部写入草稿时同步本地勾选状态（用户点击卡片提交时 draft 与本地一致，无副作用）
+  useEffect(() => {
+    if (!draft) return
+    setSelectedIds(draft.selectedIds)
+    setCustomText(draft.customText ?? '')
+  }, [draft])
   const locked = Boolean(response || draft)
 
   const toggle = (id: string): void => {

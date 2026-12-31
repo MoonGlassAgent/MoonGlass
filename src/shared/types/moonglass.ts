@@ -877,6 +877,8 @@ export interface VerifRunLoopLedger {
   closurePlan?: VerifRunClosurePlan
   /** 进展预测（可选字段：与 closurePlan 同拍重算尽力落盘；旧账本缺失按无预测处理） */
   forecast?: RunLoopForecast
+  /** 循环级决策策略覆盖（可选；未设置时读取项目 .moonglass/verif-autonomy.json） */
+  decisionPolicy?: import('../verif-autonomy-policy').VerifDecisionPolicy
 }
 
 /** 启动选项（均可选；缺省见主进程 verif-run-loop.ts 的 DEFAULT_*，§13 待决策 2 实测后调） */
@@ -885,6 +887,7 @@ export interface VerifRunLoopStartOptions {
   maxTokens?: number
   maxWallMinutes?: number
   noProgressLimit?: number
+  decisionPolicy?: import('../verif-autonomy-policy').VerifDecisionPolicy
 }
 
 // ==================== 验证运行循环决策账本（VERIF-RUN-LOOP 批 3，设计文档 §3.2/§3.3/§9.2） ====================
@@ -914,6 +917,18 @@ export type VerifRunDecisionStatus = 'proposed' | 'approved' | 'rejected' | 'exe
 /** 执行结果回填（按证据裁决：拍判定 advanced/no-progress；会话异常记 failed；未执行恒为 null） */
 export type VerifRunDecisionOutcome = 'advanced' | 'no-progress' | 'failed' | null
 
+/** 审批元数据：source 表达“谁提议”，approval 表达“谁批准”（auto-policy 为策略自动批准留痕） */
+export interface VerifRunDecisionApproval {
+  actorType: 'human' | 'auto-policy' | 'external-agent' | 'rule'
+  actor: string
+  ruleId?: string
+  dedupeKey?: string
+  decidedAt: string
+  revokedAt?: string
+  revokedBy?: string
+  policyMode?: import('../verif-autonomy-policy').VerifDecisionPolicy
+}
+
 /** 决策账本条目（id=DEC-<8hex>；追加式，新在前，滚动 ≤100 条） */
 export interface VerifRunDecision {
   id: string
@@ -933,6 +948,7 @@ export interface VerifRunDecision {
   humanSummary?: string
   status: VerifRunDecisionStatus
   outcome: VerifRunDecisionOutcome
+  approval?: VerifRunDecisionApproval
 }
 
 /** 追加式决策账本（verification/results/decision-ledger.json，§9.2；原子写 + 缺字段归一 + ≤100 截断） */
@@ -968,7 +984,7 @@ export interface SpecMapping {
   /** 无映射条款（execution-summary 精简形状） */
   unmappedClause?: Array<{ specId: string; clause: string }>
   /** 全量条款映射（posture/state 完整形状，状态机 UNMAPPED/MAPPED_UNTESTED/PASSED/FAILED/WAIVED） */
-  clauses?: Array<{ clauseId: string; parentId: string; text: string; status: string; intentIds: string[]; scenarioIds: string[]; evidence: string[]; channel?: string; stalePassed?: boolean }>
+  clauses?: Array<{ clauseId: string; parentId: string; text: string; status: string; intentIds: string[]; scenarioIds: string[]; evidence: string[]; channel?: string; acceptancePhase?: 'VERIF' | 'SYNTH'; stalePassed?: boolean }>
 }
 
 /** Pi 当前会话累计用量；不同 Provider 可能省略费用或上下文估算。 */
@@ -1079,6 +1095,21 @@ export type {
   UserEnvironmentVerification
 } from '@moonglass/eda-bridge'
 
+/** Posture 面板单次聚合读取结果（替代渲染端 10 次独立 IPC 往返与重复 JSON 读盘） */
+export interface PosturePanelData {
+  view: import('@moonglass/verification-intelligence-engine').PostureView | null
+  viewError: string | null
+  runStatus: VerificationRunStatus | null
+  postureJson: unknown | null
+  riskJson: unknown | null
+  scenarioJson: unknown | null
+  diagJson: unknown | null
+  rcJson: unknown | null
+  fixOutJson: unknown | null
+  batchJson: unknown | null
+  fixProgJson: unknown | null
+}
+
 export type {
   PostureAction,
   PostureBlocker,
@@ -1136,3 +1167,18 @@ export interface SignoffPromotionResult {
   satisfiedCount: number
   gapCount: number
 }
+
+export type {
+  VerifDecisionPolicy,
+  VerifAutonomyPolicyConfig,
+  DecisionDisposition,
+  DecisionRiskLevel,
+  RedLineFlags,
+  PolicyEvaluationInput,
+  PolicyEvaluationResult,
+  AutoDecisionRecord,
+  AutoDecisionIndexFile,
+  VerifDecisionContextHashes,
+  SessionEscalationItem,
+  VerifAutonomyAuditEntry
+} from '../verif-autonomy-policy'

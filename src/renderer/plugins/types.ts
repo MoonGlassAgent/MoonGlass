@@ -1,4 +1,4 @@
-import type { ComponentType } from 'react'
+import type { ComponentType, LazyExoticComponent } from 'react'
 import type { MoonGlassPluginManifest } from '@shared/plugin-contract'
 import type { PluginHostBridge } from './hostBridge'
 
@@ -38,7 +38,7 @@ export interface PluginCommandDefinition {
 export interface RegisteredUiPlugin {
   manifest: MoonGlassPluginManifest
   /** 右侧画布面板组件（side-panel 能力） */
-  Panel?: ComponentType<PluginPanelProps>
+  Panel?: ComponentType<PluginPanelProps> | LazyExoticComponent<ComponentType<PluginPanelProps>>
   /** 对话流内交互卡片组件（inline-card 能力），可按 cardType 在组件内分支 */
   InlineCard?: ComponentType<PluginInlineCardProps>
   commands?: PluginCommandDefinition[]
